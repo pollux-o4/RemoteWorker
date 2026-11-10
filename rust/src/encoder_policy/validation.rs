@@ -1,3 +1,4 @@
+use crate::from_python;
 use pyo3::{exceptions::*, prelude::*, types::*};
 pub(super) fn invalid(s: impl Into<String>) -> PyErr {
     PyValueError::new_err(s.into())
@@ -19,19 +20,16 @@ pub(super) fn clean_model_name_native(
 #[pyfunction]
 pub(super) fn minimax_policy_native(value: &Bound<'_, PyAny>, cache: bool) -> PyResult<String> {
     let s = value.extract::<String>().unwrap_or_default();
-    let allowed = if cache {
-        ["reuse_same_inputs", "always_refresh"]
-    } else {
-        ["release_after_result", "keep"]
-    };
+    if !cache {
+        let value = from_python(value)?;
+        crate::model_lifecycle::parse_policy(Some(&value), "Remote MiniMax H3")?;
+        return Ok(s);
+    }
+    let allowed = ["reuse_same_inputs", "always_refresh"];
     if !allowed.contains(&s.as_str()) {
         return Err(invalid(format!(
             "Remote MiniMax H3 {} must be one of: {}",
-            if cache {
-                "cache_policy"
-            } else {
-                "peer_memory_policy"
-            },
+            "cache_policy",
             allowed.join(", ")
         )));
     }
@@ -178,17 +176,16 @@ fn encoder_local_inputs_native(kind: &str, values: &Bound<'_, PyDict>) -> PyResu
                         )));
                     }
                 }
-                for (name, allowed) in [
-                    ("peer_memory_policy", ["release_after_result", "keep"]),
-                    ("cache_policy", ["reuse_same_inputs", "always_refresh"]),
-                ] {
-                    let value = get(name)?.extract::<String>().unwrap_or_default();
-                    if !allowed.contains(&value.as_str()) {
-                        return Err(invalid(format!(
-                            "Remote Conditioning {name} must be one of: {}",
-                            allowed.join(", ")
-                        )));
-                    }
+                let memory_policy = from_python(&get("peer_memory_policy")?)?;
+                crate::model_lifecycle::parse_policy(Some(&memory_policy), "Remote Conditioning")?;
+                let name = "cache_policy";
+                let allowed = ["reuse_same_inputs", "always_refresh"];
+                let value = get(name)?.extract::<String>().unwrap_or_default();
+                if !allowed.contains(&value.as_str()) {
+                    return Err(invalid(format!(
+                        "Remote Conditioning {name} must be one of: {}",
+                        allowed.join(", ")
+                    )));
                 }
             }
             "qwen" => {
@@ -221,19 +218,6 @@ fn encoder_local_inputs_native(kind: &str, values: &Bound<'_, PyDict>) -> PyResu
         Err(error) => Ok(error.value(py).str()?.into_any().unbind()),
     }
 }
-#[pyfunction]
-fn release_capability_native(
-    api: &Bound<'_, PyAny>,
-    policy: &Bound<'_, PyAny>,
-    validate: &Bound<'_, PyAny>,
-) -> PyResult<()> {
-    let policy = minimax_policy_native(policy, false)?;
-    if policy == "release_after_result" {
-        validate.call1((api.call_method1("require_node", ("VRAMCleanup",))?,))?;
-    }
-    Ok(())
-}
-
 pub(super) fn register_base(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(clean_model_name_native, m)?)?;
     m.add_function(wrap_pyfunction!(minimax_policy_native, m)?)?;
@@ -248,6 +232,5 @@ pub(super) fn register_qwen(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 pub(super) fn register_local(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(encoder_local_inputs_native, m)?)?;
-    m.add_function(wrap_pyfunction!(release_capability_native, m)?)?;
     Ok(())
 }

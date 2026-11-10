@@ -288,6 +288,7 @@ if comfy_io is not None:
                     comfy_io.Combo.Input(
                         "peer_memory_policy",
                         display_name="Model retention",
+                        optional=True,
                         options=list(PEER_MEMORY_POLICIES),
                         default=DEFAULT_PEER_MEMORY_POLICY,
                         advanced=True,
@@ -296,6 +297,7 @@ if comfy_io is not None:
                     comfy_io.Combo.Input(
                         "cache_policy",
                         display_name="Result reuse",
+                        optional=True,
                         options=list(CACHE_POLICIES),
                         default=DEFAULT_CACHE_POLICY,
                         advanced=True,
@@ -348,8 +350,8 @@ if comfy_io is not None:
             negative_prompt: str,
             resolution: int,
             negative_vision: bool,
-            peer_memory_policy: str,
-            cache_policy: str,
+            peer_memory_policy: str = DEFAULT_PEER_MEMORY_POLICY,
+            cache_policy: str = DEFAULT_CACHE_POLICY,
             images: dict[str, Any] | None = None,
         ):
             values = RemoteQwenImage21Service().run(

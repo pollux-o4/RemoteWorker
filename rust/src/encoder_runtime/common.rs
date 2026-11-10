@@ -119,11 +119,11 @@ pub(super) fn release_preflight(
     api: &Bound<'_, PyAny>,
     policy: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    if policy.extract::<String>()? == "release_after_result" {
-        m.getattr("validate_cleanup_capability")?
-            .call1((api.call_method1("require_node", ("VRAMCleanup",))?,))?;
-    }
-    Ok(())
+    crate::model_lifecycle::release_preflight(
+        api,
+        policy,
+        &m.getattr("validate_cleanup_capability")?,
+    )
 }
 pub(super) fn upload_file<'py>(
     request: &Bound<'py, PyAny>,

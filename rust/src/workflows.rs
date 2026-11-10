@@ -1,4 +1,5 @@
 //! Typed workflow construction and media/loader policy for all remote encoders.
+use crate::model_lifecycle::{self, PeerMemoryPolicy};
 use crate::protocol::RequestId;
 use crate::{from_python, to_python};
 use pyo3::{
@@ -114,36 +115,6 @@ impl Dimensions {
         })
     }
 }
-#[derive(Clone, Copy)]
-enum Memory {
-    Release,
-    Keep,
-}
-impl Memory {
-    fn parse(v: &Value, prefix: &str) -> PyResult<Self> {
-        let value = match v.get("peer_memory_policy") {
-            None => "release_after_result",
-            Some(value) => value.as_str().unwrap_or(""),
-        };
-        match value {
-            "release_after_result" => Ok(Self::Release),
-            "keep" => Ok(Self::Keep),
-            _ => Err(invalid(format!(
-                "{prefix} peer_memory_policy must be one of: release_after_result, keep"
-            ))),
-        }
-    }
-    fn apply(self, graph: &mut Value, after: &str) {
-        if matches!(self, Self::Release) {
-            graph["cleanup"] = node(
-                "VRAMCleanup",
-                json!({"anything":link(after,0),"offload_model":true,"offload_cache":true,"reset_execution_cache":false}),
-            );
-        } else if let Some(g) = graph.as_object_mut() {
-            g.remove("cleanup");
-        }
-    }
-}
 fn scope<'a>(v: &'a Value, prefix: &str) -> PyResult<&'a str> {
     let request = text(v, "request_id").unwrap_or("");
     if RequestId::parse(request).is_none() {
@@ -173,7 +144,7 @@ fn batch(graph: &mut Value, prefix: &str, refs: &[Value], empty: &str) -> PyResu
     Ok(previous)
 }
 fn conditioning(v: &Value, template: Option<Value>) -> PyResult<Value> {
-    let memory = Memory::parse(v, "Remote Conditioning")?;
+    let memory = model_lifecycle::parse_policy(v.get("peer_memory_policy"), "Remote Conditioning")?;
     let clip_node = ClipSelection::parse(v)?.node();
     let request = scope(v, "Remote Conditioning")?;
     let prompt = text(v, "prompt")
@@ -228,7 +199,7 @@ fn conditioning(v: &Value, template: Option<Value>) -> PyResult<Value> {
         graph["clip"]["inputs"] = clip_node["inputs"].clone();
         graph["encode"]["inputs"]["text"] = prompt.into();
         graph["save"]["inputs"]["filename_prefix"] = filename.into();
-        memory.apply(&mut graph, "save");
+        model_lifecycle::apply_workflow_policy(&mut graph, memory, "save");
         return Ok(graph);
     }
     if v.get("grounding_px")
@@ -259,11 +230,12 @@ fn conditioning(v: &Value, template: Option<Value>) -> PyResult<Value> {
     if images.len() == 2 {
         graph["encode"]["inputs"]["image_b"] = link("image_2", 0);
     }
-    memory.apply(&mut graph, "save");
+    model_lifecycle::apply_workflow_policy(&mut graph, memory, "save");
     Ok(graph)
 }
 fn qwen(v: &Value) -> PyResult<Value> {
-    let memory = Memory::parse(v, "Remote Conditioning")?;
+    let memory =
+        model_lifecycle::parse_policy(v.get("peer_memory_policy"), "Remote Qwen Image 2.1")?;
     let images = array(v, "image_refs");
     if images.len() > 16 {
         return Err(invalid("Remote Qwen Image 2.1 accepts at most 16 images"));
@@ -317,11 +289,11 @@ fn qwen(v: &Value) -> PyResult<Value> {
         graph[&name] = node("LoadImage", json!({"image":r}));
         graph["encode"]["inputs"][format!("image_{}", i + 1)] = link(&name, 0);
     }
-    memory.apply(&mut graph, "save_latent");
+    model_lifecycle::apply_workflow_policy(&mut graph, memory, "save_latent");
     Ok(graph)
 }
 fn minimax(v: &Value, reference: bool) -> PyResult<Value> {
-    let memory = Memory::parse(v, "Remote MiniMax H3")?;
+    let memory = model_lifecycle::parse_policy(v.get("peer_memory_policy"), "Remote MiniMax H3")?;
     if !nonempty(v, "vae_name")
         || !nonempty(v, "prompt")
         || reference && !nonempty(v, "audio_vae_name")
@@ -421,10 +393,10 @@ fn minimax(v: &Value, reference: bool) -> PyResult<Value> {
         },
         encode,
     );
-    if matches!(memory, Memory::Release) {
+    if memory == PeerMemoryPolicy::ReleaseAfterResult {
         graph["save_latent"]["inputs"]["dependency"] = link("save", 0);
     }
-    memory.apply(&mut graph, "save_latent");
+    model_lifecycle::apply_workflow_policy(&mut graph, memory, "save_latent");
     Ok(graph)
 }
 fn prompt_workflow(v: &Value) -> PyResult<Value> {

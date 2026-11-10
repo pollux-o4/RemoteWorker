@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+from peer_fixtures import release_capability
+
 import remoteworker.core.transport as capability_remote_conditioning
 import remoteworker.core.transport as http_remote_conditioning
 from remoteworker.conditioning.workflow import extract_artifact_path
@@ -242,36 +244,14 @@ class capability_FakeResponse:
 
 
 class ClipLoaderCapabilityTests(unittest.TestCase):
-    def test_accepts_the_shared_vram_cleanup_contract(self) -> None:
-        validate_cleanup_capability(
-            {
-                "input": {
-                    "required": {
-                        "offload_model": ["BOOLEAN", {"default": True}],
-                        "offload_cache": ["BOOLEAN", {"default": True}],
-                        "reset_execution_cache": ["BOOLEAN", {"default": False}],
-                    },
-                    "optional": {"anything": ["*", {}]},
-                },
-                "output": ["*"],
-            }
-        )
+    def test_accepts_the_remote_model_release_contract(self) -> None:
+        validate_cleanup_capability(release_capability())
 
-    def test_accepts_cleanup_without_execution_cache_extension(self):
-        validate_cleanup_capability(
-            {
-                "input": {
-                    "required": {
-                        "offload_model": ["BOOLEAN"],
-                        "offload_cache": ["BOOLEAN"],
-                    },
-                    "optional": {"anything": ["*", {}]},
-                }
-            }
-        )
+    def test_release_contract_does_not_require_output_metadata(self):
+        validate_cleanup_capability(release_capability())
 
     def test_rejects_missing_vram_cleanup_contract(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "VRAMCleanup"):
+        with self.assertRaisesRegex(RuntimeError, "RemoteModelRelease"):
             validate_cleanup_capability(
                 {
                     "input": {"required": {}, "optional": {}},

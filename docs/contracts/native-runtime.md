@@ -25,6 +25,7 @@
 - Rust 단위·컴파일 실패 검사: 잘못된 ID 구성·정책 분기·상태 전이
 - Python/JS 계약: 기존 노드 ID·입출력·저장 워크플로·취소·소켓·결과·정리
 - 실제 ComfyUI: 격리 포트·독립 base/input/output/temp/user · 운영 큐와 분리
+- 모델 수명 GPU 회귀: `tools/e2e_model_lifecycle.py --peer <URL> --clip <Qwen 인코더> --vae <Qwen VAE>` · 프롬프트 변경·인코딩/디코딩 교대·선택 해제 후 로더 캐시 보존
 - GPU 실행 무결성: 모델별 native 결과 비교·오디오·영상·타일·원격 파이프라인
 
 - 공유 파일 writer: 검증된 디렉터리·임시 파일 FD 고정 · pathname 변경과 분리 · subprocess 출력 형식 명시

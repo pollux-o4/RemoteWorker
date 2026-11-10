@@ -10,6 +10,7 @@
 | artifact·완료 이력 | [artifacts.rs](../../rust/src/artifacts.rs) |
 | 요청 수명주기 | [request.rs](../../rust/src/request.rs) |
 | byte 캐시·일회 handoff | [cache.rs](../../rust/src/cache.rs) |
+| 모델 수명·RAM 캐시 기준·해제 계획 | `rust/src/model_lifecycle.rs` · `remoteworker/model_lifecycle.py`의 `RemoteModelRelease`·Comfy 모델 관리자 adapter |
 | 모델별 workflow · 조건 저장 `SaveRemoteConditioning` · UI 필드 `conditioning` | [workflows.rs](../../rust/src/workflows.rs) |
 | 인코더 정책 세부 | `encoder_policy/validation.rs` · `media.rs` · `vae.rs` · `cache.rs` · `peer_io.rs` · `preparation.rs` |
 | 인코더 실행 세부 | `encoder_runtime/common.rs` · `qwen.rs` · `prompt.rs` · `conditioning.rs` · `minimax.rs` |

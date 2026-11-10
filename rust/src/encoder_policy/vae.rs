@@ -1,6 +1,6 @@
-use super::{clean_model_name_native, invalid, minimax_policy_native};
+use super::{clean_model_name_native, invalid};
 use crate::from_python;
-use pyo3::{exceptions::*, prelude::*, types::*};
+use pyo3::prelude::*;
 use serde_json::Value;
 fn node_id(value: &Value) -> String {
     value
@@ -83,46 +83,7 @@ fn resolve_vae_name_native(
         "Remote MiniMax H3 VAE override must be a VAE name string or a directly connected VAELoader; use Remote VAE Name Selector for peer-only loading",
     ))
 }
-#[pyfunction]
-fn add_release_cleanup_native(
-    workflow: &Bound<'_, PyDict>,
-    policy: &Bound<'_, PyAny>,
-) -> PyResult<()> {
-    let policy = minimax_policy_native(policy, false)?;
-    if policy != "release_after_result" {
-        return Ok(());
-    }
-    let py = workflow.py();
-    let inputs = workflow
-        .get_item("save_latent")?
-        .and_then(|v| v.get_item("inputs").ok())
-        .ok_or_else(|| {
-            PyRuntimeError::new_err(
-                "Remote MiniMax H3 workflow is missing SaveRemoteLatent for cleanup ordering",
-            )
-        })?;
-    inputs.set_item("dependency", ("save", 0).into_pyobject(py)?.to_list())?;
-    let anything = PyList::new(
-        py,
-        [
-            "save_latent".into_pyobject(py)?.into_any(),
-            0i32.into_pyobject(py)?.into_any(),
-        ],
-    )?;
-    let kwargs = PyDict::new(py);
-    kwargs.set_item("anything", anything)?;
-    kwargs.set_item("offload_model", true)?;
-    kwargs.set_item("offload_cache", true)?;
-    kwargs.set_item("reset_execution_cache", false)?;
-    let node = PyDict::new(py);
-    node.set_item("class_type", "VRAMCleanup")?;
-    node.set_item("inputs", kwargs)?;
-    workflow.set_item("cleanup", node)?;
-    Ok(())
-}
-
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(resolve_vae_name_native, m)?)?;
-    m.add_function(wrap_pyfunction!(add_release_cleanup_native, m)?)?;
     Ok(())
 }

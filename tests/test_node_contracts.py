@@ -76,6 +76,7 @@ class NodeRegistrationTests(unittest.TestCase):
         self.assertIn("RemoteVAESelector", registration_custom_nodes.NODE_CLASS_MAPPINGS)
         self.assertIn("RemoteQwenImage21Encode", registration_custom_nodes.NODE_CLASS_MAPPINGS)
         self.assertIn("RemoteQwenImage21", registration_custom_nodes.NODE_CLASS_MAPPINGS)
+        self.assertIn("RemoteModelRelease", registration_custom_nodes.NODE_CLASS_MAPPINGS)
         self.assertNotIn(
             "RemotePromptEnhancerProfileManager",
             registration_custom_nodes.NODE_CLASS_MAPPINGS,
@@ -140,7 +141,7 @@ class ClipSelectionTemplateTests(unittest.TestCase):
         self,
     ) -> None:
         clip = workflow_remote_conditioning.ClipSelection("custom-clip.safetensors", "lumina2", "cpu")
-        workflow = workflow_remote_conditioning.build_workflow(clip, "a glass bird", "request-42")
+        workflow = workflow_remote_conditioning.build_workflow(clip, "a glass bird", "request-42", peer_memory_policy="release_after_result")
 
         self.assertEqual("custom-clip.safetensors", workflow["clip"]["inputs"]["clip_name"])
         self.assertEqual("lumina2", workflow["clip"]["inputs"]["type"])
@@ -152,23 +153,18 @@ class ClipSelectionTemplateTests(unittest.TestCase):
             "remote-conditioning/request-42/cond",
             workflow["save"]["inputs"]["filename_prefix"],
         )
-        self.assertEqual("VRAMCleanup", workflow["cleanup"]["class_type"])
+        self.assertEqual("RemoteModelRelease", workflow["cleanup"]["class_type"])
         self.assertEqual(["save", 0], workflow["cleanup"]["inputs"]["anything"])
-        self.assertTrue(workflow["cleanup"]["inputs"]["offload_model"])
-        self.assertTrue(workflow["cleanup"]["inputs"]["offload_cache"])
-        self.assertFalse(workflow["cleanup"]["inputs"]["reset_execution_cache"])
+        self.assertEqual(["clip", 0], workflow["cleanup"]["inputs"]["clip"])
+        self.assertNotIn("vae", workflow["cleanup"]["inputs"])
+        self.assertNotIn("reset_execution_cache", workflow["cleanup"]["inputs"])
 
     def test_release_cleanup_payload_is_centralized(self) -> None:
-        cleanup = build_release_cleanup_node(["save", 0])
+        cleanup = build_release_cleanup_node(["save", 0], clip=["clip", 0], vae=["vae", 0])
 
-        self.assertEqual("VRAMCleanup", cleanup["class_type"])
+        self.assertEqual("RemoteModelRelease", cleanup["class_type"])
         self.assertEqual(
-            {
-                "anything": ["save", 0],
-                "offload_model": True,
-                "offload_cache": True,
-                "reset_execution_cache": False,
-            },
+            {"anything": ["save", 0], "clip": ["clip", 0], "vae": ["vae", 0]},
             cleanup["inputs"],
         )
 
@@ -290,7 +286,7 @@ class ClipSelectionTemplateTests(unittest.TestCase):
             schema["optional"]["peer_memory_policy"][0],
         )
         self.assertEqual(
-            "release_after_result",
+            "keep",
             schema["optional"]["peer_memory_policy"][1]["default"],
         )
         self.assertEqual(

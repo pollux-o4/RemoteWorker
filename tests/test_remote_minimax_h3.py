@@ -4,6 +4,8 @@ import math
 import unittest
 from unittest.mock import patch
 
+from peer_fixtures import release_capability
+
 import remoteworker.minimax.reference as remote_minimax
 from remoteworker.minimax import media as reference_media
 
@@ -38,6 +40,7 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
             ["release_after_result", "keep"],
             schema["optional"]["peer_memory_policy"][0],
         )
+        self.assertEqual("keep", schema["optional"]["peer_memory_policy"][1]["default"])
         self.assertEqual(
             ["reuse_same_inputs", "always_refresh"],
             schema["optional"]["cache_policy"][0],
@@ -109,6 +112,7 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
             video_audio_refs=["remote/request/video.wav [temp]"],
             audio_refs=["remote/request/audio.wav [temp]"],
             request_id="request-1",
+            peer_memory_policy="release_after_result",
         )
         inputs = workflow["encode"]["inputs"]
         self.assertEqual(["ref_image_0", 0], inputs["ref_images.ref_image_0"])
@@ -119,11 +123,12 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
         self.assertEqual("LoadAudio", workflow["ref_video_audio_0"]["class_type"])
         self.assertEqual("SaveRemoteLatent", workflow["save_latent"]["class_type"])
         self.assertEqual(["save", 0], workflow["save_latent"]["inputs"]["dependency"])
-        self.assertEqual("VRAMCleanup", workflow["cleanup"]["class_type"])
+        self.assertEqual("RemoteModelRelease", workflow["cleanup"]["class_type"])
         self.assertEqual(["save_latent", 0], workflow["cleanup"]["inputs"]["anything"])
-        self.assertTrue(workflow["cleanup"]["inputs"]["offload_model"])
-        self.assertTrue(workflow["cleanup"]["inputs"]["offload_cache"])
-        self.assertFalse(workflow["cleanup"]["inputs"]["reset_execution_cache"])
+        self.assertEqual(["clip", 0], workflow["cleanup"]["inputs"]["clip"])
+        self.assertEqual(["vae", 0], workflow["cleanup"]["inputs"]["vae"])
+        self.assertEqual(["audio_vae", 0], workflow["cleanup"]["inputs"]["audio_vae"])
+        self.assertNotIn("reset_execution_cache", workflow["cleanup"]["inputs"])
 
     def test_keep_policy_does_not_add_cleanup_or_dependency_edge(self) -> None:
         workflow = remote_minimax.build_workflow(
@@ -154,18 +159,8 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
 
             def require_node(self, name):
                 self.events.append(("capability", name))
-                if name == "VRAMCleanup":
-                    return {
-                        "input": {
-                            "required": {
-                                "offload_model": [],
-                                "offload_cache": [],
-                                "reset_execution_cache": [],
-                            },
-                            "optional": {"anything": ["*"]},
-                        },
-                        "output": ["*"],
-                    }
+                if name == "RemoteModelRelease":
+                    return release_capability()
                 if name == "VAELoader":
                     return {"input": {"required": {"vae_name": [["video.vae", "audio.vae"]]}}}
                 return {
@@ -248,7 +243,7 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
             result,
         )
         self.assertEqual(("capability", "MiniMaxH3ReferenceToVideo"), api.events[0])
-        self.assertEqual(("capability", "VRAMCleanup"), api.events[1])
+        self.assertNotIn(("capability", "RemoteModelRelease"), api.events)
         self.assertIn(("capability", "VAELoader"), api.events)
         self.assertEqual(
             5,
@@ -265,7 +260,7 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
 
             def require_node(self, name):
                 self.events.append(("capability", name))
-                if name == "VRAMCleanup":
+                if name == "RemoteModelRelease":
                     return {"input": {"required": {}, "optional": {}}, "output": ["*"]}
                 return {
                     "output": ["CONDITIONING", "LATENT"],
@@ -288,7 +283,7 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
                 raise AssertionError("must fail before submit")
 
         api = FakeApi()
-        with self.assertRaisesRegex(RuntimeError, "VRAMCleanup"):
+        with self.assertRaisesRegex(RuntimeError, "RemoteModelRelease"):
             remote_minimax.execute(
                 clip=remote_minimax.ClipSelection("minimax.safetensors", "minimax", "default"),
                 vae_name="video.vae",
@@ -305,12 +300,13 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
                 request_id="request-1",
                 api=api,
                 deserialize=lambda cond, latent: (cond, latent),
+                peer_memory_policy="release_after_result",
             )
 
         self.assertEqual(
             [
                 ("capability", "MiniMaxH3ReferenceToVideo"),
-                ("capability", "VRAMCleanup"),
+                ("capability", "RemoteModelRelease"),
             ],
             api.events,
         )

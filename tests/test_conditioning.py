@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import torch
+from peer_fixtures import release_capability
 
 import remoteworker.conditioning.service as execution_remote_conditioning
 import remoteworker.conditioning.service as image_remote_conditioning
@@ -24,18 +25,8 @@ class execution_FakeComfyApi:
 
     def require_node(self, node_name):
         self.events.append(("capability", node_name))
-        if node_name == "VRAMCleanup":
-            return {
-                "input": {
-                    "required": {
-                        "offload_model": ["BOOLEAN"],
-                        "offload_cache": ["BOOLEAN"],
-                        "reset_execution_cache": ["BOOLEAN"],
-                    },
-                    "optional": {"anything": ["*"]},
-                },
-                "output": ["*"],
-            }
+        if node_name == "RemoteModelRelease":
+            return release_capability()
         raise AssertionError(node_name)
 
     def wait_for_history(self, _prompt_id):
@@ -70,7 +61,8 @@ class RemoteExecutionTests(unittest.TestCase):
         self.assertEqual("other-clip.safetensors", api.workflow["clip"]["inputs"]["clip_name"])
         self.assertEqual("flux2", api.workflow["clip"]["inputs"]["type"])
         self.assertEqual("remote-conditioning/request-42/cond_00001_.cond", api.artifact)
-        self.assertEqual([("capability", "VRAMCleanup"), "submit"], api.events)
+        self.assertEqual(["submit"], api.events)
+        self.assertNotIn("cleanup", api.workflow)
 
     def test_keep_policy_does_not_probe_or_add_peer_cleanup(self) -> None:
         api = execution_FakeComfyApi()
@@ -94,16 +86,17 @@ class RemoteExecutionTests(unittest.TestCase):
                 return {"input": {"required": {}, "optional": {}}, "output": ["*"]}
 
         api = Api()
-        with self.assertRaisesRegex(RuntimeError, "VRAMCleanup"):
+        with self.assertRaisesRegex(RuntimeError, "RemoteModelRelease"):
             execution_remote_conditioning.execute(
                 clip=execution_remote_conditioning.ClipSelection("text-encoder.safetensors", "lumina2", "default"),
                 prompt="a glass bird",
                 request_id="request-42",
                 api=api,
                 deserialize=lambda data: data,
+                peer_memory_policy="release_after_result",
             )
 
-        self.assertEqual([("capability", "VRAMCleanup")], api.events)
+        self.assertEqual([("capability", "RemoteModelRelease")], api.events)
 
     def test_timeout_and_caller_interrupt_cancel_the_submitted_text_prompt(
         self,
@@ -290,6 +283,7 @@ class OrderedImageAttachmentTests(unittest.TestCase):
             ],
             grounding_px=1024,
             system_prompt="identity detail",
+            peer_memory_policy="release_after_result",
         )
         self.assertEqual("Krea2EditGroundedEncode", workflow["encode"]["class_type"])
         self.assertEqual(["image_1", 0], workflow["encode"]["inputs"]["image"])
@@ -298,7 +292,8 @@ class OrderedImageAttachmentTests(unittest.TestCase):
         self.assertEqual("identity detail", workflow["encode"]["inputs"]["system_prompt"])
         self.assertEqual("SaveRemoteConditioning", workflow["save"]["class_type"])
         self.assertEqual(["save", 0], workflow["cleanup"]["inputs"]["anything"])
-        self.assertFalse(workflow["cleanup"]["inputs"]["reset_execution_cache"])
+        self.assertEqual(["clip", 0], workflow["cleanup"]["inputs"]["clip"])
+        self.assertNotIn("reset_execution_cache", workflow["cleanup"]["inputs"])
 
     def test_krea_keep_policy_does_not_add_cleanup(self) -> None:
         workflow = image_remote_conditioning.build_strategy_workflow(
@@ -337,18 +332,8 @@ class OrderedImageAttachmentTests(unittest.TestCase):
 
             def require_node(self, name):
                 self.events.append(("capability", name))
-                if name == "VRAMCleanup":
-                    return {
-                        "input": {
-                            "required": {
-                                "offload_model": ["BOOLEAN"],
-                                "offload_cache": ["BOOLEAN"],
-                                "reset_execution_cache": ["BOOLEAN"],
-                            },
-                            "optional": {"anything": ["*"]},
-                        },
-                        "output": ["*"],
-                    }
+                if name == "RemoteModelRelease":
+                    return release_capability()
                 return {
                     "input": {
                         "required": {"clip": ("CLIP",), "prompt": ("STRING",)},
@@ -400,7 +385,7 @@ class OrderedImageAttachmentTests(unittest.TestCase):
 
         self.assertEqual(b"cond", result)
         self.assertEqual(("capability", "Krea2EditGroundedEncode"), api.events[0])
-        self.assertEqual(("capability", "VRAMCleanup"), api.events[1])
+        self.assertFalse(any(event[:2] == ("capability", "RemoteModelRelease") for event in api.events))
         self.assertEqual([1, 2], [event[1] for event in api.events if event[0] == "upload"])
         self.assertEqual(("discard", "request-9"), api.events[-1])
 
@@ -426,7 +411,7 @@ class OrderedImageAttachmentTests(unittest.TestCase):
                 raise AssertionError("upload must not happen before cleanup capability validation")
 
         api = Api()
-        with self.assertRaisesRegex(RuntimeError, "VRAMCleanup"):
+        with self.assertRaisesRegex(RuntimeError, "RemoteModelRelease"):
             image_remote_conditioning.execute_strategy(
                 strategy_name="krea2-grounded",
                 clip=image_remote_conditioning.ClipSelection("text-encoder.safetensors", "lumina2", "default"),
@@ -437,9 +422,10 @@ class OrderedImageAttachmentTests(unittest.TestCase):
                 system_prompt="",
                 api=api,
                 deserialize=lambda data: data,
+                peer_memory_policy="release_after_result",
             )
 
         self.assertEqual(
-            [("capability", "Krea2EditGroundedEncode"), ("capability", "VRAMCleanup")],
+            [("capability", "Krea2EditGroundedEncode"), ("capability", "RemoteModelRelease")],
             api.events,
         )

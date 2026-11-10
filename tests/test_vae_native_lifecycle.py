@@ -195,6 +195,10 @@ class NativeVaeLifecycle(unittest.TestCase):
 
         class Peer:
             def require_node(self, name):
+                if name == "SharedVAEVideoWorker":
+                    return {"input": {"optional": {"vae": ["VAE"], "audio_vae": ["VAE"]}}}
+                if name == "SharedVAETensorWorker":
+                    return {"input": {"optional": {"vae": ["VAE"]}}}
                 return {"input": {"required": {"vae_name": [["video.vae"]]}}}
 
             def _json(self, path, *, payload):

@@ -1,5 +1,13 @@
 # 자동 준비 · CLIP 우선·2 step VAE 전환
 
+## 모델 수명
+
+- 정책 정본: `model_lifecycle` · 기본 `keep` · 호출 애플리케이션은 생성 입력 전달
+- RAM pressure cache: 활성·비활성 캐시에 같은 가용 RAM 여유 적용 · 명시적 `--cache-ram` 두 값과 다른 캐시 모드 유지 · 실제 압력에 따른 퇴거·재로딩은 ComfyUI 모델 관리자 소유
+- 명시적 `release_after_result`: 결과 저장 이후 `RemoteModelRelease`로 해당 CLIP·영상/오디오 VAE만 해제 · 모델 객체·실행 캐시 보존 · 전역 `free_memory`·전체 모델 해제·실행기 reset 제외
+- 공개 메모리 정책: 선택 입력·기존 문자열과 위젯 순서 유지 · 명시적 해제의 capability 불일치는 제출 전 실패 · 외부 청소 노드 폴백 제외
+- 공유 파일 디코딩: 그래프의 VAE 로더 객체 주입 · 실제 디코딩과 선택 해제의 동일 객체 사용
+
 ## 실행 정책
 
 - [AMD 파이프라인](pipeline.md) 활성 시: 다음 CLIP lookahead 유지·실제 VAE 디코딩으로 dummy 웜업 대체·원격 대기 중 다음 작업 실행

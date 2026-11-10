@@ -14,12 +14,10 @@ def options(vae_name, kind, **decode_options):
     return vae_tensor_options(vae_name, kind, decode_options)
 
 
-def encode(samples, path, settings):
-    from nodes import VAELoader
+def encode(samples, path, settings, vae=None):
+    from .worker import _vae_loader, decode
 
-    from .worker import decode
-
-    return _native.vae_encode_tensor(samples, path, settings, lambda name: VAELoader().load_vae(name)[0], decode)
+    return _native.vae_encode_tensor(samples, path, settings, _vae_loader(settings, vae), decode)
 
 
 def consume(request_id, reported, settings):
@@ -66,15 +64,21 @@ class SharedVAETensorWorker:
                 "vae_name": ("STRING",),
                 "kind": (["image", "audio"],),
                 **decode_fields(),
-            }
+            },
+            "optional": {"vae": ("VAE",)},
         }
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
         return float("nan")
 
-    def run(self, request_id, vae_name, kind, **decode_options):
-        receipt = store.publish(request_id, options(vae_name, kind, **decode_options), encode)
+    def run(self, request_id, vae_name, kind, vae=None, **decode_options):
+        settings = options(vae_name, kind, **decode_options)
+
+        def encoder(samples, path, encode_settings):
+            return encode(samples, path, encode_settings, vae)
+
+        receipt = store.publish(request_id, settings, encoder)
         return {"ui": {"shared_tensor": [receipt]}, "result": (receipt["path"],)}
 
 

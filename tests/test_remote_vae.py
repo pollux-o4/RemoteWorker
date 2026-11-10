@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
+from peer_fixtures import release_capability
 
 from remoteworker.vae import codec, service, worker
 
@@ -21,6 +22,12 @@ class FakeApi:
 
     def require_node(self, name):
         self.events.append(name)
+        if name == "SharedVAETensorWorker":
+            return {"input": {"optional": {"vae": ["VAE"]}}}
+        if name == "SharedVAEVideoWorker":
+            return {"input": {"optional": {"vae": ["VAE"], "audio_vae": ["VAE"]}}}
+        if name == "RemoteModelRelease":
+            return release_capability()
         return {"input": {"required": {"vae_name": [["test.vae"]]}}}
 
     def upload_file(self, **kwargs):
@@ -128,7 +135,8 @@ class RemoteVAETests(unittest.TestCase):
     def test_cleanup_order_is_after_output_serialization(self):
         graph = service.build_workflow("test", "file", "image", OPTIONS, "req", "release_after_result")
         self.assertEqual(["save", 0], graph["cleanup"]["inputs"]["anything"])
-        self.assertFalse(graph["cleanup"]["inputs"]["reset_execution_cache"])
+        self.assertEqual(["vae", 0], graph["cleanup"]["inputs"]["vae"])
+        self.assertNotIn("reset_execution_cache", graph["cleanup"]["inputs"])
 
     def test_warmup_uses_minimal_zero_latent_for_each_media_family(self):
         for kind, channels, dims, shape in (
