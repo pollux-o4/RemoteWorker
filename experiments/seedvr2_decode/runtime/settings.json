@@ -1,0 +1,6 @@
+{
+  "backends": ["amd", "nvidia"],
+  "overlap": 64,
+  "reserve_vram_gb": 1,
+  "worker_timeout_seconds": 0
+}
