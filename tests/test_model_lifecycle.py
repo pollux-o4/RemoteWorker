@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import gc
 import sys
 import types
 import unittest
+import weakref
 from unittest.mock import Mock, patch
 
 
@@ -42,6 +44,7 @@ class RemoteModelReleaseTests(unittest.TestCase):
         self.assertEqual(("CLIP",), schema["optional"]["clip"])
         self.assertEqual(("VAE",), schema["optional"]["vae"])
         self.assertEqual(("VAE",), schema["optional"]["audio_vae"])
+        self.assertEqual(("BOOLEAN", {"default": False}), schema["optional"]["release_cpu_cache"])
         self.assertEqual(("*",), self.node.RETURN_TYPES)
         self.assertTrue(self.node.OUTPUT_NODE)
         self.assertEqual("release", self.node.FUNCTION)
@@ -98,6 +101,24 @@ class RemoteModelReleaseTests(unittest.TestCase):
                 self.node.release(anything=None, clip=object())
 
         unload.assert_not_called()
+
+
+class H3CacheReleaseTests(unittest.TestCase):
+    def test_model_cache_provider_keeps_only_weak_output_references(self):
+        from remoteworker._native import WeakModelCache
+
+        class Model:
+            pass
+
+        model = Model()
+        model_ref = weakref.ref(model)
+        cache = WeakModelCache()
+        cache.remember(("CLIPLoader", "same-inputs"), [model])
+        del model
+        gc.collect()
+
+        self.assertIsNone(model_ref())
+        self.assertIsNone(cache.recall(("CLIPLoader", "same-inputs")))
 
 
 if __name__ == "__main__":

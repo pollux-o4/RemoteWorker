@@ -9,7 +9,7 @@ from ..core.media import encode_image_frame_png
 from ..core.protocol import CACHE_POLICIES, DEFAULT_CACHE_POLICY
 from .common import (
     DEFAULT_PEER_MEMORY_POLICY,
-    PEER_MEMORY_POLICIES,
+    H3_PEER_MEMORY_POLICIES,
     VAE_NAME_OVERRIDE_SOCKET,
 )
 
@@ -48,7 +48,7 @@ class DynamicReferenceAndVaeInputs(DynamicReferenceMedia):
         "vae_name_override": (VAE_NAME_OVERRIDE_SOCKET, {"forceInput": True}),
         "audio_vae_name_override": (VAE_NAME_OVERRIDE_SOCKET, {"forceInput": True}),
         "peer_memory_policy": (
-            list(PEER_MEMORY_POLICIES),
+            list(H3_PEER_MEMORY_POLICIES),
             {"default": DEFAULT_PEER_MEMORY_POLICY},
         ),
         "cache_policy": (list(CACHE_POLICIES), {"default": DEFAULT_CACHE_POLICY}),

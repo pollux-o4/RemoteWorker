@@ -5,7 +5,12 @@ def release_capability():
     return {
         "input": {
             "required": {"anything": ["*"]},
-            "optional": {"clip": ["CLIP"], "vae": ["VAE"], "audio_vae": ["VAE"]},
+            "optional": {
+                "clip": ["CLIP"],
+                "vae": ["VAE"],
+                "audio_vae": ["VAE"],
+                "release_cpu_cache": ["BOOLEAN"],
+            },
         },
         "output": ["*"],
     }

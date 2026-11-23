@@ -2,8 +2,11 @@ use crate::{from_python, to_python};
 use pyo3::{exceptions::*, prelude::*, types::*};
 use serde_json::{Value, json};
 
+mod retention;
+
 pub(crate) const DEFAULT_PEER_MEMORY_POLICY: &str = "keep";
 pub(crate) const PEER_MEMORY_POLICIES: [&str; 2] = ["release_after_result", "keep"];
+pub(crate) const H3_CACHE_RELEASE_POLICY: &str = "release_after_result_and_cache";
 
 pub(crate) fn cache_budgets(total_ram: f64, overrides: &[f64]) -> (f64, f64) {
     let active = overrides
@@ -32,6 +35,7 @@ fn model_cache_budgets(total_ram: f64, overrides: Vec<f64>) -> PyResult<(f64, f6
 pub(crate) enum PeerMemoryPolicy {
     Keep,
     ReleaseAfterResult,
+    ReleaseAfterResultAndCache,
 }
 
 pub(crate) fn parse_policy(value: Option<&Value>, prefix: &str) -> PyResult<PeerMemoryPolicy> {
@@ -55,11 +59,19 @@ pub(crate) fn parse_policy(value: Option<&Value>, prefix: &str) -> PyResult<Peer
     }
 }
 
+pub(crate) fn parse_h3_policy(value: Option<&Value>, prefix: &str) -> PyResult<PeerMemoryPolicy> {
+    if value == Some(&Value::String(H3_CACHE_RELEASE_POLICY.to_owned())) {
+        return Ok(PeerMemoryPolicy::ReleaseAfterResultAndCache);
+    }
+    parse_policy(value, prefix)
+}
+
 pub(crate) fn cleanup_node(
     anything: Value,
     clip: Option<Value>,
     vae: Option<Value>,
     audio_vae: Option<Value>,
+    release_cpu_cache: bool,
 ) -> Value {
     let mut inputs = serde_json::Map::new();
     inputs.insert("anything".into(), anything);
@@ -67,6 +79,9 @@ pub(crate) fn cleanup_node(
         if let Some(value) = value {
             inputs.insert(name.into(), value);
         }
+    }
+    if release_cpu_cache {
+        inputs.insert("release_cpu_cache".into(), json!(true));
     }
     json!({"class_type":"RemoteModelRelease","inputs":inputs})
 }
@@ -87,9 +102,12 @@ pub(crate) fn apply_policy(
     }
     graph["cleanup"] = cleanup_node(
         json!([after, 0]),
-        clip.map(|name| json!([name, 0])),
+        (policy != PeerMemoryPolicy::ReleaseAfterResultAndCache)
+            .then(|| clip.map(|name| json!([name, 0])))
+            .flatten(),
         vae.map(|name| json!([name, 0])),
         audio_vae.map(|name| json!([name, 0])),
+        policy == PeerMemoryPolicy::ReleaseAfterResultAndCache,
     );
 }
 
@@ -126,7 +144,7 @@ fn port_type<'a>(inputs: &'a Value, group: &str, name: &str) -> Option<&'a str> 
         .as_str()
 }
 
-fn validate_capability_value(info: &Value) -> Result<(), &'static str> {
+fn validate_capability_value(info: &Value, require_cpu_cache: bool) -> Result<(), &'static str> {
     let inputs = info.get("input").ok_or("missing input declarations")?;
     if port_type(inputs, "required", "anything") != Some("*") {
         return Err("required anything input must have type *");
@@ -136,14 +154,26 @@ fn validate_capability_value(info: &Value) -> Result<(), &'static str> {
             return Err("optional clip, vae, and audio_vae inputs have invalid types");
         }
     }
+    if require_cpu_cache && port_type(inputs, "optional", "release_cpu_cache") != Some("BOOLEAN") {
+        return Err("optional release_cpu_cache input must have type BOOLEAN");
+    }
     Ok(())
 }
 
 pub(crate) fn validate_release_capability(info: &Bound<'_, PyAny>) -> PyResult<()> {
     let value = from_python(info)?;
-    validate_capability_value(&value).map_err(|reason| {
+    validate_capability_value(&value, false).map_err(|reason| {
         PyRuntimeError::new_err(format!(
             "Peer does not support RemoteModelRelease: {reason}"
+        ))
+    })
+}
+
+fn validate_h3_release_capability(info: &Bound<'_, PyAny>) -> PyResult<()> {
+    let value = from_python(info)?;
+    validate_capability_value(&value, true).map_err(|reason| {
+        PyRuntimeError::new_err(format!(
+            "Peer does not support RemoteModelRelease with H3 CPU cache release: {reason}"
         ))
     })
 }
@@ -154,8 +184,14 @@ pub(crate) fn release_preflight(
     validate: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let value = from_python(policy)?;
-    if parse_policy(Some(&value), "Remote Worker")? == PeerMemoryPolicy::ReleaseAfterResult {
-        validate.call1((api.call_method1("require_node", ("RemoteModelRelease",))?,))?;
+    let memory = parse_h3_policy(Some(&value), "Remote Worker")?;
+    if memory != PeerMemoryPolicy::Keep {
+        let info = api.call_method1("require_node", ("RemoteModelRelease",))?;
+        if memory == PeerMemoryPolicy::ReleaseAfterResultAndCache {
+            validate_h3_release_capability(&info)?;
+        } else {
+            validate.call1((info,))?;
+        }
     }
     Ok(())
 }
@@ -178,12 +214,20 @@ fn build_release_cleanup_node(
             convert(clip)?,
             convert(vae)?,
             convert(audio_vae)?,
+            false,
         ),
     )
 }
 
 #[pyfunction]
-pub(crate) fn validate_cleanup_capability(info: &Bound<'_, PyAny>) -> PyResult<()> {
+#[pyo3(signature=(info,require_cpu_cache=false))]
+pub(crate) fn validate_cleanup_capability(
+    info: &Bound<'_, PyAny>,
+    require_cpu_cache: bool,
+) -> PyResult<()> {
+    if require_cpu_cache {
+        return validate_h3_release_capability(info);
+    }
     validate_release_capability(info)
 }
 
@@ -202,10 +246,10 @@ fn add_release_cleanup_native(
     policy: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let policy_value = from_python(policy)?;
-    let policy = parse_policy(Some(&policy_value), "Remote MiniMax H3")?;
+    let policy = parse_h3_policy(Some(&policy_value), "Remote MiniMax H3")?;
     let py = workflow.py();
     let mut graph = from_python(workflow)?;
-    if policy == PeerMemoryPolicy::ReleaseAfterResult {
+    if policy != PeerMemoryPolicy::Keep {
         let inputs = workflow
             .get_item("save_latent")?
             .and_then(|v| v.get_item("inputs").ok())
@@ -228,6 +272,7 @@ fn add_release_cleanup_native(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     m.add("DEFAULT_PEER_MEMORY_POLICY", DEFAULT_PEER_MEMORY_POLICY)?;
+    m.add("H3_CACHE_RELEASE_POLICY", H3_CACHE_RELEASE_POLICY)?;
     m.add_function(wrap_pyfunction!(model_cache_budgets, m)?)?;
     m.add(
         "PEER_MEMORY_POLICIES",
@@ -237,6 +282,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(validate_cleanup_capability, m)?)?;
     m.add_function(wrap_pyfunction!(release_capability_native, m)?)?;
     m.add_function(wrap_pyfunction!(add_release_cleanup_native, m)?)?;
+    retention::register(m)?;
     Ok(())
 }
 

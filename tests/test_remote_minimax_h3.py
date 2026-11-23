@@ -19,6 +19,12 @@ class FakeImage:
 
 
 class MiniMaxReferenceContractTests(unittest.TestCase):
+    def test_internal_h3_cpu_cache_policy_validates_with_native_contract(self) -> None:
+        from remoteworker.minimax.common import H3_CACHE_RELEASE_POLICY, validate_peer_memory_policy
+
+        self.assertEqual("release_after_result_and_cache", H3_CACHE_RELEASE_POLICY)
+        self.assertEqual(H3_CACHE_RELEASE_POLICY, validate_peer_memory_policy(H3_CACHE_RELEASE_POLICY))
+
     def test_dynamic_socket_families_match_native_ref2va_contract(self) -> None:
         sockets = reference_media.DynamicReferenceMedia()
         self.assertEqual(("IMAGE",), sockets["ref_image_8"])
@@ -37,7 +43,7 @@ class MiniMaxReferenceContractTests(unittest.TestCase):
         self.assertNotIn("peer_memory_policy", required)
         self.assertEqual("", required["clip_name"][0][0])
         self.assertEqual(
-            ["release_after_result", "keep"],
+            ["release_after_result", "keep", "release_after_result_and_cache"],
             schema["optional"]["peer_memory_policy"][0],
         )
         self.assertEqual("keep", schema["optional"]["peer_memory_policy"][1]["default"])

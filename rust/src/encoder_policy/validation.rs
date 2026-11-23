@@ -22,7 +22,7 @@ pub(super) fn minimax_policy_native(value: &Bound<'_, PyAny>, cache: bool) -> Py
     let s = value.extract::<String>().unwrap_or_default();
     if !cache {
         let value = from_python(value)?;
-        crate::model_lifecycle::parse_policy(Some(&value), "Remote MiniMax H3")?;
+        crate::model_lifecycle::parse_h3_policy(Some(&value), "Remote MiniMax H3")?;
         return Ok(s);
     }
     let allowed = ["reuse_same_inputs", "always_refresh"];
@@ -36,32 +36,29 @@ pub(super) fn minimax_policy_native(value: &Bound<'_, PyAny>, cache: bool) -> Py
     Ok(s)
 }
 #[pyfunction]
+#[pyo3(signature=(server_url,timeout_seconds,remote_text_encoder,vae_name,prefix="Remote Qwen Image 2.1"))]
 fn qwen_connection_native(
     server_url: &Bound<'_, PyAny>,
     timeout_seconds: &Bound<'_, PyAny>,
     remote_text_encoder: &Bound<'_, PyAny>,
     vae_name: &Bound<'_, PyAny>,
+    prefix: &str,
 ) -> PyResult<(String, i64, String, String)> {
-    let url = clean_model_name_native(server_url, "Remote Qwen Image 2.1", "server_url", false)?;
+    let url = clean_model_name_native(server_url, prefix, "server_url", false)?;
     let timeout = timeout_seconds
         .extract::<i64>()
         .ok()
         .filter(|n| (5..=1800).contains(n));
     if timeout.is_none() || timeout_seconds.is_instance_of::<pyo3::types::PyBool>() {
-        return Err(invalid(
-            "Remote Qwen Image 2.1 timeout_seconds must be 5 to 1800",
-        ));
+        return Err(invalid(format!(
+            "{prefix} timeout_seconds must be 5 to 1800"
+        )));
     }
     Ok((
         url,
         timeout.unwrap(),
-        clean_model_name_native(
-            remote_text_encoder,
-            "Remote Qwen Image 2.1",
-            "remote_text_encoder",
-            false,
-        )?,
-        clean_model_name_native(vae_name, "Remote Qwen Image 2.1", "vae_name", false)?,
+        clean_model_name_native(remote_text_encoder, prefix, "remote_text_encoder", false)?,
+        clean_model_name_native(vae_name, prefix, "vae_name", false)?,
     ))
 }
 #[pyfunction]
@@ -191,6 +188,11 @@ fn encoder_local_inputs_native(kind: &str, values: &Bound<'_, PyDict>) -> PyResu
             "qwen" => {
                 for name in ["remote_text_encoder", "vae_name"] {
                     clean_model_name_native(&get(name)?, "Remote Qwen Image 2.1", name, false)?;
+                }
+            }
+            "moss" => {
+                for name in ["remote_text_encoder", "device", "vae_name"] {
+                    clean_model_name_native(&get(name)?, "Remote MOSS Image Edit", name, false)?;
                 }
             }
             "minimax" => {

@@ -9,6 +9,9 @@ from .._native import (
     DEFAULT_PEER_MEMORY_POLICY as DEFAULT_PEER_MEMORY_POLICY,
 )
 from .._native import (
+    H3_CACHE_RELEASE_POLICY as H3_CACHE_RELEASE_POLICY,
+)
+from .._native import (
     PEER_MEMORY_POLICIES as PEER_MEMORY_POLICIES,
 )
 from .._native import (
