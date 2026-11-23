@@ -13,7 +13,8 @@ sequenceDiagram
     Q->>A: 작업 B 모델 준비·샘플링
     N-->>A: A IMAGE/AUDIO
     A-->>Q: 직접 연결 PreviewImage · CPU 임시 미리보기 즉시 발행
-    A->>A: 로컬 슬롯 재입장
+    A->>A: CPU terminal이면 B 스텝 경계에서 실행권 양보·저장 완료
+    A->>A: 그 외 로컬 슬롯 재입장
     A-->>Q: A 후속 미리보기·저장·원래 ID 완료
     A->>N: B 실제 VAE 디코딩
 ```
@@ -57,6 +58,10 @@ sequenceDiagram
 - 중간 변환·커스텀 미리보기·영상 조립·최종 저장: native 후속 실행 유지 · 미리보기 선발행으로 성공 history 조기 기록 금지
 - 조기 미리보기 실패·취소: 선발행 생략·native 실행/취소 경로 유지
 - 완료: 실제 후속 노드 실행 뒤에만 native `task_done`·history 성공/실패 · 전경 완료 event의 원래 prompt/client ID 유지
+- CPU terminal 우선권: 실제 CPU 4D IMAGE·이미 실행한 decoder 자체 출력을 제외한 모든 요청 출력의 native `ImageCrop`→`SaveImage`/`PreviewImage` 의존 체인만 허용. 외부 링크·custom override·별도 출력·순환 거부
+- 양보 경계: native KSampler/Advanced progress callback·GPU 동기화 뒤 기존 sampler 상태 캡처. 양보한 sampler의 MODEL 보호 유지·다른 GPU 노드 끼워넣기 금지. smart memory 비활성 시 기존 순서 유지
+- handoff: 대상 ready job 완료 Event까지 sampler 정지·ready 예약으로 새 큐 입장 금지. 실제 저장·native history 완료 후 sampler 상태 복원. 취소·복원 실패도 대기 해제·실패 history 유지
+- 비용: 그래프 판정 O(V+E) 시간·O(V) 임시 공간, 스텝 ready 검사·슬롯 상태 O(1)(활성 2개), 전환 시 모델 M개 참조 snapshot O(M)·텐서 복사 없음. 결과 데이터 크기에 따른 기존 버퍼 상한 유지
 - 모델 unload·`/free`·GC·asset scan 재개: 모든 파이프라인 작업 종료 후 로컬 슬롯 안에서 수행
 - 호환 계약 미충족: 기존 worker 유지 · `REMOTEWORKER_PIPELINE=0`으로 기존 실행 경로 선택 가능
 
@@ -64,6 +69,8 @@ sequenceDiagram
 
 - `/remoteworker/preparation.pipeline`: `enabled`·`capacity`·`local_prompt_id`·작업별 `local/remote/ready`·`preview_nodes`·`admission`·`model_reuse_hits`
 - `tests/test_pipeline_previews.py`: 다음 로컬 실행 중 CPU 미리보기·원래 client ID·단일 인코딩·부분 실행/취소/변환/최종 저장 경계
+- `tests/test_pipeline_tails.py`·`test_pipeline_yield_points.py`·`test_pipeline_capture.py`: CPU terminal·native sampler 경계·모델 보호
+- `tools/e2e_pipeline_handoff.py`: CPU fixture의 실제 Crop·Save·history가 다음 sampler 종료 전 완료
 - `tests/test_pipeline_slots.py`: 원격 대기 중 다음 샘플링·예외 후 로컬 소유권 복구·weak MODEL 재사용·설정 변경·UI 단계
 - `tests/fixtures/pipeline_nodes`: CPU 전용 native 통합 fixture · `REMOTEWORKER_PIPELINE_FIXTURE=1` 명시 필요 · 운영 등록 제외
 - `tools/e2e_pipeline.py`: fixture 서버의 원본 큐·미리보기 ID·처리 중첩·MODEL 재사용·설정 변경·대기 작업 개별 취소
