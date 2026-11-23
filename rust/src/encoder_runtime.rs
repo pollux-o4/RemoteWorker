@@ -1,6 +1,7 @@
 mod common;
 mod conditioning;
 mod minimax;
+mod moss;
 mod prompt;
 mod qwen;
 
@@ -18,6 +19,7 @@ fn encoder_run_native(
 ) -> PyResult<Py<PyAny>> {
     let result = match kind {
         "qwen" => qwen::qwen_run(module, values),
+        "moss" => moss::moss_run(module, values),
         "prompt" => prompt::prompt_run(module, values),
         "conditioning" => conditioning::conditioning_run(module, values),
         "minimax-reference" => minimax::minimax_run(module, values, true),
@@ -36,6 +38,7 @@ fn encoder_run_native(
             {
                 let prefix = match kind {
                     "conditioning" => "Remote Conditioning",
+                    "moss" => "Remote MOSS Image Edit",
                     "prompt" => "Remote Prompt Enhancer",
                     "minimax-reference" => "Remote MiniMax H3",
                     _ => "Remote MiniMax H3 Image to Video",
@@ -60,6 +63,7 @@ fn encoder_execute_native(
         "conditioning" => conditioning::conditioning_execute(module, values, false)?,
         "conditioning-strategy" => conditioning::conditioning_execute(module, values, true)?,
         "qwen" => qwen::qwen_execute(module, values)?,
+        "moss" => moss::moss_execute(module, values)?,
         "minimax-reference" => minimax::minimax_execute(module, values, true)?,
         "minimax-i2v" => minimax::minimax_execute(module, values, false)?,
         "prompt" => prompt::prompt_execute(module, values)?,

@@ -90,13 +90,15 @@ fn peer_loaders_native(
 ) -> PyResult<Py<PyAny>> {
     let py = module.py();
     let qwen = kind == "qwen";
-    let prefix = if qwen {
-        "Remote Qwen Image 2.1"
-    } else {
-        "Remote MiniMax H3"
+    let moss = kind == "moss";
+    let encoder = qwen || moss;
+    let prefix = match kind {
+        "qwen" => "Remote Qwen Image 2.1",
+        "moss" => "Remote MOSS Image Edit",
+        _ => "Remote MiniMax H3",
     };
     let options = api.call_method0("clip_loader_options")?;
-    let clip = if qwen {
+    let clip = if encoder {
         let choices = options.call_method1("get", ("clip_name", PyList::empty(py)))?;
         let resolved = module.getattr("resolve_peer_model_name")?.call1((
             clip.getattr("clip_name")?,
@@ -131,7 +133,7 @@ fn peer_loaders_native(
     let options = parsed.map_err(|_| {
         PyRuntimeError::new_err(format!("{prefix} peer VAELoader capability is malformed"))
     })?;
-    if qwen {
+    if encoder {
         if !options.is_instance_of::<PyList>() {
             return Err(PyRuntimeError::new_err(
                 "Remote Qwen Image 2.1 peer VAELoader capability is malformed",

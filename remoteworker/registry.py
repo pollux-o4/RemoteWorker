@@ -4,6 +4,7 @@ from . import model_lifecycle
 from .conditioning import service as conditioning
 from .integration import artifact_io, discovery_routes, profile_routes, vae_selector
 from .minimax import image_to_video, reference
+from .moss import service as moss
 from .prompt import service as prompt
 from .qwen import service as qwen
 from .qwen import worker as qwen_worker
@@ -22,6 +23,7 @@ NODE_MODULES = (
     model_lifecycle,
     qwen_worker,
     qwen,
+    moss,
     vae_service,
     vae_worker,
     shared_video,
