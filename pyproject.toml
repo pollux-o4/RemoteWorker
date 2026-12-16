@@ -7,6 +7,12 @@ name = "remoteworker-native"
 version = "0.1.0"
 requires-python = ">=3.12"
 
+[dependency-groups]
+dev = ["pytest>=8", "pytest-bdd>=8"]
+
+[tool.uv]
+package = false
+
 [tool.maturin]
 python-source = "."
 module-name = "remoteworker._native"
@@ -17,4 +23,14 @@ target-version = "py312"
 line-length = 160
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "C90"]
+
+[tool.ruff.lint.per-file-ignores]
+# 래칫: 병합 시점의 기존 복잡도 초과. 줄이면 항목 삭제
+"tests/test_remote_minimax_h3.py" = ["C901"]
+"tests/test_remote_minimax_h3_image_to_video.py" = ["C901"]
+"tests/test_vae_native_lifecycle.py" = ["C901"]
+"tools/e2e_preparation.py" = ["C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10

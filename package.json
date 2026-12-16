@@ -1,0 +1,15 @@
+{
+  "name": "remoteworker-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "knip && depcruise web",
+    "format": "biome format --write web"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "dependency-cruiser": "^18.9.1",
+    "jscpd": "^5.4.3",
+    "knip": "^6.56.0"
+  }
+}

@@ -112,6 +112,7 @@ class NativeHostTests(unittest.TestCase):
         )
         host.assets = SimpleNamespace(pause_background_scan=lambda: calls.append("pause"))
         host.housekeeping = lambda: calls.append("housekeeping")
+
         # ComfyUI 0.49 계약: 실행 결과는 execute가 돌려주는 PromptRun에 담긴다.
         def prompt_run(prompt_id, client_id):
             run = SimpleNamespace(prompt_id=prompt_id, client_id=client_id, status_messages=[], success=True, history_result={})
