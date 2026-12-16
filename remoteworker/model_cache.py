@@ -161,7 +161,12 @@ def _remember(executor: Any) -> None:
         initialized = getattr(cache, "initialized", None)
         if cache is None or (callable(initialized) and not initialized()):
             continue
-        ids = getattr(getattr(cache, "cache_key_set", None), "all_node_ids", None)
+        # cache_key_set은 실행 중인 프롬프트(current_prompt_id) 기준이라 실행 전에는 KeyError를 낸다.
+        try:
+            key_set = cache.cache_key_set
+        except (AttributeError, KeyError):
+            continue
+        ids = getattr(key_set, "all_node_ids", None)
         if not callable(ids):
             continue
         try:

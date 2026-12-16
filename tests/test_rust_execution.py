@@ -112,12 +112,27 @@ class NativeHostTests(unittest.TestCase):
         )
         host.assets = SimpleNamespace(pause_background_scan=lambda: calls.append("pause"))
         host.housekeeping = lambda: calls.append("housekeeping")
-        executor = SimpleNamespace(status_messages=[], success=True, history_result={"outputs": {}})
+
+        # ComfyUI 0.49 계약: 실행 결과는 execute가 돌려주는 PromptRun에 담긴다.
+        def prompt_run(prompt_id, client_id):
+            run = SimpleNamespace(prompt_id=prompt_id, client_id=client_id, status_messages=[], success=True, history_result={})
+            executor.runs.append(run)
+            return run
+
+        import sys
+
+        fake_execution = ModuleType("execution")
+        fake_execution.PromptRun = prompt_run
+        previous = sys.modules.get("execution")
+        sys.modules["execution"] = fake_execution
+        self.addCleanup(lambda: sys.modules.__setitem__("execution", previous) if previous else sys.modules.pop("execution", None))
+        executor = SimpleNamespace(runs=[])
 
         def execute(*args):
             calls.append(("execute", args))
-            executor.success = True
-            executor.history_result = {"outputs": {"save": {"images": []}}}
+            run = prompt_run(args[1], args[2].get("client_id"))
+            run.history_result = {"outputs": {"save": {"images": []}}}
+            return run
 
         executor.execute = execute
         executor.add_message = lambda *args, **kwargs: calls.append(("message", args, kwargs))
@@ -192,7 +207,7 @@ class NativeHostTests(unittest.TestCase):
         host_worker_tick(host, None, source, queue_type)
         self.assertFalse(host.policy.pending("A"))
         self.assertFalse(any(isinstance(value, tuple) and value[0] == "execute" for value in calls))
-        self.assertFalse(executor.success)
+        self.assertFalse(executor.runs[-1].success)
         self.assertFalse(host.cancel("A"))
         self.assertFalse(host.policy.pending("A"))
         self.assertNotIn("interrupt", calls)
