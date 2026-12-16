@@ -1,5 +1,8 @@
+# 브랜치 흐름: 작업 브랜치 → dev(작업 이력) → main(출시 이력, dev→main squash PR만)
 pre-commit:
   commands:
+    main-guard:
+      run: '[ "$(git branch --show-current)" != main ] || { echo "main 직접 커밋 금지: dev 또는 작업 브랜치에서 커밋" >&2; exit 1; }'
     ruff-check:
       run: ruff check .
     ruff-format:
@@ -8,3 +11,12 @@ pre-commit:
       run: cargo fmt --check
     cargo-clippy:
       run: cargo clippy --all-targets --all-features --locked -- -D warnings
+
+pre-push:
+  commands:
+    main-guard:
+      # stdin: <local ref> <local sha> <remote ref> <remote sha>
+      run: '! grep -q " refs/heads/main " || { echo "main 직접 푸시 금지: dev→main PR(squash)로 출시" >&2; exit 1; }'
+      use_stdin: true
+    check:
+      run: mise run check
