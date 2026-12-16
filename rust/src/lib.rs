@@ -11,6 +11,7 @@ mod preparation;
 mod profiles;
 mod protocol;
 mod request;
+mod tensor_codec;
 mod vae;
 mod workflows;
 
@@ -48,6 +49,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     request::register(m)?;
     encoder_runtime::register(m)?;
     encoder_policy::register(m)?;
+    tensor_codec::register(m)?;
     m.add("ARCHITECTURE", "modular-monolith")?;
     Ok(())
 }
