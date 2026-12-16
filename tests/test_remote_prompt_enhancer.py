@@ -174,6 +174,7 @@ class RemotePromptEnhancerExecutionTests(unittest.TestCase):
         dynamic = prompt_enhancer.RemotePromptEnhancer.INPUT_TYPES()["optional"]
         self.assertIn("image_0", dynamic)
         self.assertIn("video_0", dynamic)
+        self.assertEqual("", inputs["optional"]["api_key"][1]["default"])
 
     def test_workflow_binds_reference_batches_only_when_profile_allows_them(
         self,

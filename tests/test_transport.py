@@ -29,6 +29,22 @@ class http_FakeResponse:
 
 
 class HttpComfyApiTests(unittest.TestCase):
+    def test_api_key_is_sent_as_bearer_and_falls_back_to_local_settings(self) -> None:
+        # Given 외부 피어용 키가 노드 입력이나 로컬 설정에 있다
+        def header(api):
+            with patch.object(http_remote_conditioning, "urlopen", return_value=http_FakeResponse(b"{}")) as open_request:
+                api._json("/queue")
+            return open_request.call_args.args[0].get_header("Authorization")
+
+        url = "https://peer.example"
+        # When 키를 주면 Then Bearer 헤더로 보낸다
+        self.assertEqual("Bearer node-key", header(http_remote_conditioning.HttpComfyApi(url, 30, "node-key")))
+        # When 입력이 비면 Then 로컬 설정의 키를 쓴다(워크플로·노드 정의에 키가 남지 않게)
+        with patch.dict(http_remote_conditioning.LOCAL_SETTINGS, {"api_key": "local-key"}):
+            self.assertEqual("Bearer local-key", header(http_remote_conditioning.HttpComfyApi(url, 30)))
+        # When 어디에도 없으면 Then 헤더를 붙이지 않는다(로컬 피어 호환)
+        self.assertIsNone(header(http_remote_conditioning.HttpComfyApi(url, 30)))
+
     def test_cancel_prefers_the_idempotent_jobs_endpoint_and_url_encodes_the_id(
         self,
     ) -> None:

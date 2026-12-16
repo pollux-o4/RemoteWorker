@@ -81,8 +81,11 @@ pub(super) fn prompt_run<'py>(
     args.set_item("request_id", uuid(m)?)?;
     args.set_item(
         "api",
-        m.getattr("PromptComfyApi")?
-            .call1((field(v, "server_url")?, field(v, "timeout_seconds")?))?,
+        m.getattr("PromptComfyApi")?.call1((
+            field(v, "server_url")?,
+            field(v, "timeout_seconds")?,
+            field(v, "api_key")?,
+        ))?,
     )?;
     args.set_item(
         "images",
