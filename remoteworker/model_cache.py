@@ -157,7 +157,9 @@ def _remember(executor: Any) -> None:
     classes = node_classes(executor)
     caches = _cache_pairs(executor)
     for cache_name, cache in caches.items():
-        if cache is None:
+        # ComfyUI 캐시는 프롬프트마다 키 집합을 둔다: 아직 이 프롬프트를 받지 않은 캐시는 읽을 키가 없다.
+        initialized = getattr(cache, "initialized", None)
+        if cache is None or (callable(initialized) and not initialized()):
             continue
         ids = getattr(getattr(cache, "cache_key_set", None), "all_node_ids", None)
         if not callable(ids):

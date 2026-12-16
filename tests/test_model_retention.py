@@ -434,33 +434,35 @@ class ModelRetentionTests(unittest.TestCase):
     def test_post_execution_cleanup_failure_keeps_saved_outputs(self):
         from remoteworker.model_retention import report_failure
 
-        executor = _executor({}, {})
-        executor.history_result = {"outputs": {"saved": {"filename": "conditioning/latent.cond"}}}
-        report_failure(executor, {}, "job", RuntimeError("cleanup failed"))
-        self.assertFalse(executor.success)
-        self.assertEqual({"outputs": {"saved": {"filename": "conditioning/latent.cond"}}}, executor.history_result)
+        saved = {"outputs": {"saved": {"filename": "conditioning/latent.cond"}}}
+        run = types.SimpleNamespace(prompt_id="job", success=True, status_messages=[("execution_success", {})], history_result=saved)
+        executor = types.SimpleNamespace(add_message=lambda run, event, data, broadcast: run.status_messages.append((event, data)))
+        report_failure(executor, run, {}, RuntimeError("cleanup failed"))
+        self.assertFalse(run.success)
+        self.assertEqual(["execution_error"], [message[0] for message in run.status_messages])
+        self.assertEqual(saved, run.history_result)
 
     def test_pre_loader_retention_failure_marks_prompt_failed_and_next_prompt_runs(self):
         from remoteworker import model_lifecycle, model_retention
 
         calls = []
 
-        class Executor:
-            success = True
-            status_messages = [("execution_success", {})]
-            outputs = {"previous-job": "stale"}
-            history_result = {"outputs": {"previous-job": {"text": "private prior result"}}}
-            server = types.SimpleNamespace(last_prompt_id="previous", last_node_id="save", client_id="old-client", workflow_metadata={"old": True})
+        class Run:
+            def __init__(self, prompt_id, client_id):
+                self.prompt_id, self.client_id = prompt_id, client_id
+                self.status_messages, self.success, self.history_result = [], True, {}
 
+        class Executor:
             async def execute_async(self, prompt, prompt_id, extra_data=None, execute_outputs=None):
                 calls.append(prompt_id)
                 return prompt_id
 
-            def add_message(self, event, data, broadcast):
-                self.status_messages.append((event, data))
+            def add_message(self, run, event, data, broadcast):
+                run.status_messages.append((event, data))
 
         execution = types.ModuleType("execution")
         execution.PromptExecutor = Executor
+        execution.PromptRun = Run
         manager = types.ModuleType("comfy.model_management")
         manager.total_ram = 32768
         comfy = types.ModuleType("comfy")
@@ -476,17 +478,11 @@ class ModelRetentionTests(unittest.TestCase):
             patch.dict(sys.modules, {"comfy": comfy, "comfy.model_management": manager, "comfy.cli_args": cli_args, "execution": execution}),
         ):
             model_lifecycle.install()
-            self.assertTrue(getattr(Executor.execute_async, "_remoteworker_model_lifecycle", False))
             with self.assertLogs("remoteworker.model_lifecycle", level="ERROR"):
-                self.assertIsNone(asyncio.run(executor.execute_async(prompt, "failed")))
-            self.assertFalse(executor.success)
-            self.assertEqual(["execution_start", "execution_error"], [message[0] for message in executor.status_messages])
-            self.assertEqual({}, executor.outputs)
-            self.assertEqual({"outputs": {}}, executor.history_result)
-            self.assertEqual("failed", executor.server.last_prompt_id)
-            self.assertIsNone(executor.server.last_node_id)
-            self.assertIsNone(executor.server.client_id)
-            self.assertEqual({}, executor.server.workflow_metadata)
-            executor.success = True
+                run = asyncio.run(executor.execute_async(prompt, "failed", {"client_id": "c"}))
+            self.assertFalse(run.success)
+            self.assertEqual(("failed", "c"), (run.prompt_id, run.client_id))
+            self.assertEqual(["execution_start", "execution_error"], [message[0] for message in run.status_messages])
+            self.assertIn("cache eviction failed", run.status_messages[1][1]["exception_message"])
             self.assertEqual("next", asyncio.run(executor.execute_async(prompt, "next")))
         self.assertEqual(["next"], calls)

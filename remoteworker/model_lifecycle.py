@@ -32,7 +32,7 @@ def install():
 
     @wraps(execute_async)
     async def execute_with_h3_cache_release(self, prompt, *args, **kwargs):
-        from .model_retention import enter_prompt, finish_prompt, report_failure
+        from .model_retention import enter_prompt, failed_run, finish_prompt, report_failure
 
         prompt_id = kwargs.get("prompt_id", args[0] if args else None)
         requirements = []
@@ -44,8 +44,7 @@ def install():
 
             logging.getLogger(__name__).exception("RemoteWorker pre-loader model retention failed")
             extra_data = kwargs.get("extra_data", args[1] if len(args) > 1 else {})
-            report_failure(self, prompt, prompt_id, error, before_execute=True, extra_data=extra_data)
-            return None
+            return report_failure(self, failed_run(prompt_id, extra_data), prompt, error, before_execute=True)
         failure = None
         try:
             result = await execute_async(self, prompt, *args, **kwargs)
@@ -61,8 +60,8 @@ def install():
                 import logging
 
                 logging.getLogger(__name__).exception("RemoteWorker model retention failed after prompt failure")
-            else:
-                report_failure(self, prompt, prompt_id, error)
+            elif result is not None:
+                report_failure(self, result, prompt, error)
         if failure is not None:
             raise failure.with_traceback(failure.__traceback__)
         return result

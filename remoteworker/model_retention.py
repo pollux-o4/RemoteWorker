@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import time
 from typing import Any
 
 from . import model_cache
@@ -130,32 +129,20 @@ def finish_prompt(executor: Any, h3_targets: set[str] | None = None) -> None:
         executor._remoteworker_current_prompt_id = None
 
 
-def report_failure(
-    executor: Any,
-    prompt: Any,
-    prompt_id: Any,
-    error: Exception,
-    before_execute: bool = False,
-    extra_data: Any = None,
-) -> None:
+def failed_run(prompt_id: Any, extra_data: Any) -> Any:
+    """ComfyUI는 실행 결과를 PromptRun에 담는다: 실행 전 실패도 같은 모양으로 돌려줘야 큐가 기록을 남긴다."""
+    from execution import PromptRun
+
+    client_id = extra_data.get("client_id") if isinstance(extra_data, dict) else None
+    return PromptRun(prompt_id, client_id)
+
+
+def report_failure(executor: Any, run: Any, prompt: Any, error: Exception, before_execute: bool = False) -> Any:
+    """run을 실패로 바꾸고 실행 오류를 run 기록과 클라이언트에 남긴다. 저장된 결과(history_result)는 건드리지 않는다."""
+    run.success = False
+    run.status_messages[:] = [message for message in run.status_messages if message[0] != "execution_success"]
     if before_execute:
-        extra_data = extra_data if isinstance(extra_data, dict) else {}
-        executor.status_messages = []
-        executor.outputs = {}
-        executor.history_result = {"outputs": {}}
-        executor.success = False
-        server = getattr(executor, "server", None)
-        if server is not None:
-            server.last_prompt_id = prompt_id
-            server.last_node_id = None
-            server.client_id = extra_data.get("client_id")
-            server.workflow_metadata = extra_data.get("workflow_metadata", {})
-        executor.add_message("execution_start", {"prompt_id": prompt_id, "timestamp": time.time()}, broadcast=True)
-    else:
-        executor.success = False
-        messages = getattr(executor, "status_messages", None)
-        if isinstance(messages, list):
-            messages[:] = [message for message in messages if message[0] != "execution_success"]
+        executor.add_message(run, "execution_start", {"prompt_id": run.prompt_id}, broadcast=True)
     node_id, node = (
         next(
             ((key, value) for key, value in prompt.items() if isinstance(value, dict) and value.get("class_type") == "RemoteModelRelease"),
@@ -165,9 +152,10 @@ def report_failure(
         else (None, {})
     )
     executor.add_message(
+        run,
         "execution_error",
         {
-            "prompt_id": prompt_id,
+            "prompt_id": run.prompt_id,
             "node_id": node_id,
             "node_type": "RemoteModelRelease",
             "executed": [],
@@ -177,5 +165,6 @@ def report_failure(
             "current_inputs": node.get("inputs", {}),
             "current_outputs": [],
         },
-        broadcast=before_execute,
+        broadcast=True,
     )
+    return run
