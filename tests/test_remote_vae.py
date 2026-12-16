@@ -74,7 +74,7 @@ class RemoteVAETests(unittest.TestCase):
         self.assertEqual(32000, result["sample_rate"])
 
     def test_rejects_arbitrary_metadata_and_excessive_envelopes(self):
-        with self.assertRaisesRegex(ValueError, "metadata"):
+        with self.assertRaisesRegex(TypeError, "unsupported"):
             codec.dumps({"samples": object()})
         with patch.object(codec, "MAX_BYTES", 4):
             with self.assertRaises(ValueError):

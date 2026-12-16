@@ -8,6 +8,7 @@ import torch
 from peer_fixtures import release_capability
 
 import remoteworker.moss.service as moss
+from remoteworker import _native
 
 
 def encoder_capability():
@@ -156,7 +157,7 @@ class RemoteMOSSImageEditTests(unittest.TestCase):
         ]
         for item in conditionings:
             stream = io.BytesIO()
-            torch.save(item, stream)
+            stream.write(_native.tensor_dumps(item))
             values.append(stream.getvalue())
         with (
             patch.object(moss, "HttpComfyApi", return_value=object()),

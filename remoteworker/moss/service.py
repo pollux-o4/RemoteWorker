@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import sys
 import uuid as uuid
 from typing import Any
@@ -119,9 +118,9 @@ def execute(
 
 
 def _decode(positive: bytes, negative: bytes) -> tuple[Any, Any]:
-    import torch
+    from .._native import tensor_loads
 
-    return tuple(torch.load(io.BytesIO(data), map_location="cpu", weights_only=False) for data in (positive, negative))
+    return tensor_loads(positive), tensor_loads(negative)
 
 
 def preparation_inputs(values):

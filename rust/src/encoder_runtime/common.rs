@@ -65,17 +65,8 @@ pub(super) fn validate_policy(
         .call1((field(v, name)?, m.getattr(allowed)?, name))?;
     Ok(())
 }
-pub(super) fn decode_conditioning<'py>(
-    py: Python<'py>,
-    data: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let kwargs = PyDict::new(py);
-    kwargs.set_item("map_location", "cpu")?;
-    kwargs.set_item("weights_only", false)?;
-    let stream = py.import("io")?.getattr("BytesIO")?.call1((data,))?;
-    py.import("torch")?
-        .getattr("load")?
-        .call((stream,), Some(&kwargs))
+pub(super) fn decode_conditioning<'py>(data: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    crate::tensor_codec::loads(data, None)
 }
 
 pub(super) fn with_context<'py, F>(

@@ -98,32 +98,20 @@ pub(super) fn handoff_pack(
     result: &Bound<'_, PyAny>,
     max_bytes: Option<u128>,
 ) -> PyResult<Option<Py<PyAny>>> {
-    let py = result.py();
     if let Some(max) = max_bytes {
         if tensor_bytes(result)? > max {
             return Ok(None);
         }
     }
-    let buffer = py.import("io")?.getattr("BytesIO")?.call0()?;
-    py.import("torch")?
-        .call_method1("save", (result, &buffer))?;
-    let size: u128 = buffer.call_method0("tell")?.extract()?;
-    if max_bytes.is_some_and(|max| size > max) {
+    let data = crate::tensor_codec::dumps(result, None)?;
+    if max_bytes.is_some_and(|max| data.as_bytes().len() as u128 > max) {
         return Ok(None);
     }
-    Ok(Some(buffer.call_method0("getvalue")?.unbind()))
+    Ok(Some(data.into_any().unbind()))
 }
 #[pyfunction]
 pub(super) fn handoff_unpack(blob: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-    let py = blob.py();
-    let buffer = py.import("io")?.getattr("BytesIO")?.call1((blob,))?;
-    let kwargs = PyDict::new(py);
-    kwargs.set_item("map_location", "cpu")?;
-    kwargs.set_item("weights_only", false)?;
-    Ok(py
-        .import("torch")?
-        .call_method("load", (buffer,), Some(&kwargs))?
-        .unbind())
+    Ok(crate::tensor_codec::loads(blob, None)?.unbind())
 }
 #[pyfunction]
 pub(super) fn memory_snapshot(py: Python<'_>) -> PyResult<Py<PyDict>> {

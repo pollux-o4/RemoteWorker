@@ -7,12 +7,10 @@ UI: LoadConditioning 노드는 LoadImage 처럼 업로드 버튼·드래그-드�
   파일을 노드에 떨구면 /upload/image 로 서버 input/ 에 올라가고 드롭다운에 바로 잡힌다.
 
 호환: 생성·소비 측은 같은 텍스트 인코더·ComfyUI conditioning 계약을 사용해야 한다.
-`.cond` v1에는 호환성 메타데이터가 없으므로, 이 확인은 현재 작업자가 수행한다.
+형식: `.cond`·`.latent` v2는 피클 없는 tensor tree 코덱(safetensors). v1(PyTorch)은 LoadConditioning만 weights_only로 읽는다.
 """
 
 import os
-
-import torch
 
 from .. import _native
 
@@ -20,17 +18,6 @@ try:
     import folder_paths
 except Exception:  # ComfyUI 밖 import 대비(검증용)
     folder_paths = None
-
-
-def _to_cpu(obj):
-    """conditioning 안의 모든 텐서를 detach + CPU 로 (기기 독립 직렬화)."""
-    if torch.is_tensor(obj):
-        return obj.detach().cpu()
-    if isinstance(obj, dict):
-        return {k: _to_cpu(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return type(obj)(_to_cpu(v) for v in obj)
-    return obj
 
 
 def _list_input_conds():
@@ -53,6 +40,18 @@ def _resolve(filename):
         if os.path.isfile(p):
             return p
     return None
+
+
+def _load_cond(path):
+    """코덱 형식(.cond v2)을 읽는다. 이전 PyTorch 형식은 코드 실행 없는 weights_only 로만 연다."""
+    try:
+        return _native.tensor_load_file(path)
+    except ValueError as exc:
+        if "not a RemoteWorker tensor artifact" not in str(exc):
+            raise
+    import torch
+
+    return torch.load(path, map_location="cpu", weights_only=True)
 
 
 class SaveConditioning:
@@ -81,7 +80,7 @@ class SaveConditioning:
         os.makedirs(full, exist_ok=True)
         file = f"{name}_{counter:05}_.cond"
         path = os.path.join(full, file)
-        torch.save(_to_cpu(conditioning), path)
+        _native.tensor_save_file(conditioning, path)
         print(f"[SaveConditioning] saved -> {path}")
         display_name = subfolder.replace("\\", "/") + "/" + file if subfolder else file
         return {"ui": {"text": [display_name]}, "result": (display_name,)}
@@ -123,19 +122,17 @@ class SaveRemoteConditioning:
         os.makedirs(full, exist_ok=True)
         file = f"{name}_{counter:05}_.cond"
         path = os.path.join(full, file)
-        torch.save(_to_cpu(conditioning), path)
+        _native.tensor_save_file(conditioning, path)
         print(f"[SaveRemoteConditioning] saved -> {path}")
         display_name = subfolder.replace("\\", "/") + "/" + file if subfolder else file
         return {"ui": {"conditioning": [display_name]}, "result": (display_name,)}
 
 
 class SaveRemoteLatent:
-    """Persist a LATENT through ``torch.save`` for cross-runtime remote return.
+    """Persist a LATENT through the tensor tree codec for cross-runtime remote return.
 
-    MiniMax H3 returns a PyTorch NestedTensor.  ComfyUI's built-in SaveLatent
-    writes safetensors and therefore requires ``contiguous()``, which that type
-    deliberately does not expose.  The remote adapter needs a lossless CPU
-    transport artifact instead of a portable safetensors checkpoint.
+    MiniMax H3 returns a ComfyUI NestedTensor, which the built-in SaveLatent
+    cannot write; the codec stores its parts and restores the same type.
     """
 
     def __init__(self):
@@ -170,7 +167,7 @@ class SaveRemoteLatent:
         os.makedirs(full, exist_ok=True)
         file = f"{name}_{counter:05}_.latent"
         path = os.path.join(full, file)
-        torch.save(_to_cpu(samples), path)
+        _native.tensor_save_file(samples, path)
         print(f"[SaveRemoteLatent] saved -> {path}")
         display_name = subfolder.replace("\\", "/") + "/" + file if subfolder else file
         return {"ui": {"latents": [display_name]}, "result": (display_name,)}
@@ -240,8 +237,7 @@ class LoadConditioning:
         path = _resolve(filename)
         if path is None:
             raise FileNotFoundError(f"[LoadConditioning] '{filename}' 못 찾음 — input/ 에 올리거나 드롭해줘")
-        # weights_only=False: conditioning 은 state_dict 가 아니라 list/dict 구조라 필요(torch 2.6+ 기본 True 면 실패)
-        cond = torch.load(path, map_location="cpu", weights_only=False)
+        cond = _load_cond(path)
         print(f"[LoadConditioning] loaded <- {path}")
         return (cond,)
 

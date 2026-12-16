@@ -4,11 +4,11 @@ import io
 import unittest
 from unittest.mock import patch
 
-import torch
 from peer_fixtures import release_capability
 
 import remoteworker.conditioning.service as execution_remote_conditioning
 import remoteworker.conditioning.service as image_remote_conditioning
+from remoteworker import _native
 from remoteworker.core.media import DynamicImageInputs
 
 
@@ -151,7 +151,7 @@ class RemoteExecutionTests(unittest.TestCase):
         self,
     ) -> None:
         stream = io.BytesIO()
-        torch.save(["cached-cond"], stream)
+        stream.write(_native.tensor_dumps(["cached-cond"]))
         calls = []
 
         def execute_once(**_kwargs):
@@ -188,7 +188,7 @@ class RemoteExecutionTests(unittest.TestCase):
 
     def test_always_refresh_bypasses_process_local_conditioning_cache(self) -> None:
         stream = io.BytesIO()
-        torch.save(["fresh-cond"], stream)
+        stream.write(_native.tensor_dumps(["fresh-cond"]))
 
         node = execution_remote_conditioning.RemoteConditioning()
         kwargs = dict(

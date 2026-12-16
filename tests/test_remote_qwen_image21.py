@@ -8,6 +8,7 @@ import torch
 from peer_fixtures import release_capability
 
 import remoteworker.qwen.service as qwen
+from remoteworker import _native
 
 
 class FakeFrame:
@@ -180,7 +181,7 @@ class RemoteQwenImage21Tests(unittest.TestCase):
             {"samples": torch.zeros([1, 64, 2, 2])},
         ):
             stream = io.BytesIO()
-            torch.save(value, stream)
+            stream.write(_native.tensor_dumps(value))
             streams.append(stream.getvalue())
         node = qwen.RemoteQwenImage21Service()
         with (
@@ -245,7 +246,7 @@ class RemoteQwenImage21Tests(unittest.TestCase):
             {"samples": torch.zeros([1, 64, 2, 2])},
         ):
             stream = io.BytesIO()
-            torch.save(value, stream)
+            stream.write(_native.tensor_dumps(value))
             streams.append(stream.getvalue())
         with (
             patch.object(qwen, "HttpComfyApi", return_value=object()),

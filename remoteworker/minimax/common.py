@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 from typing import Any
 
 from ..core.artifacts import RemoteArtifactSpec
@@ -130,10 +129,8 @@ def validate_peer_inputs(api: Any, clip: ClipSelection, *vae_names: str) -> None
 
 def decode_remote_outputs(conditioning: bytes, latent: bytes) -> tuple[Any, dict[str, Any]]:
     """Restore the CPU-only artifacts while preserving MiniMax NestedTensor state."""
-    import torch
+    from .._native import tensor_loads, validate_latent_artifact_native
 
-    state = torch.load(io.BytesIO(latent), map_location="cpu", weights_only=False)
-    from .._native import validate_latent_artifact_native
-
+    state = tensor_loads(latent)
     validate_latent_artifact_native(state, "Remote MiniMax H3")
-    return torch.load(io.BytesIO(conditioning), map_location="cpu", weights_only=False), state
+    return tensor_loads(conditioning), state

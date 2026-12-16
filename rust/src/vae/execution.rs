@@ -317,28 +317,21 @@ fn vae_consume(
         ));
     };
     check_cancelled.call0()?;
-    let kwargs = PyDict::new(py);
-    kwargs.set_item("map_location", "cpu")?;
-    kwargs.set_item("weights_only", true)?;
-    let value = py.import("torch")?.call_method(
-        "load",
-        (store::as_path(
-            py,
-            &secure_fs::descriptor_path(
-                current
-                    .media_file
-                    .as_ref()
-                    .ok_or_else(|| PyValueError::new_err("Shared VAE tensor file is missing"))?,
-            ),
-        )?,),
-        Some(&kwargs),
+    let file = store::as_path(
+        py,
+        &secure_fs::descriptor_path(
+            current
+                .media_file
+                .as_ref()
+                .ok_or_else(|| PyValueError::new_err("Shared VAE tensor file is missing"))?,
+        ),
     )?;
-    let value = codec::restore(&value)?;
+    let value = crate::tensor_codec::load_file(file.bind(py))?;
     let kind = options
         .get("kind")
         .and_then(Value::as_str)
         .ok_or_else(|| PyValueError::new_err("Unknown Remote VAE output kind"))?;
-    let value = codec::vae_validate_result(value.bind(py), kind)?;
+    let value = codec::vae_validate_result(&value, kind)?;
     check_cancelled.call0()?;
     store::remove_missing(&store::path("temp", request_id, "latent.pt")?)?;
     secure_fs::remove(&current.path, false)?;
@@ -680,11 +673,7 @@ fn vae_encode_tensor(
         Some(&decode_options(samples.py(), Some(settings))?),
     )?;
     let result = codec::vae_validate_result(&result, &kind)?;
-    let result = codec::cpu(result.bind(samples.py()))?;
-    samples
-        .py()
-        .import("torch")?
-        .call_method1("save", (result, path))?;
+    crate::tensor_codec::save_file(result.bind(samples.py()), path)?;
     to_python(samples.py(), &json!({"kind":kind}))
 }
 #[pyfunction]

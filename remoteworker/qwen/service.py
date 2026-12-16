@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 
 # Rust runtime callback exports.
 import uuid as uuid
@@ -141,17 +140,11 @@ def _cache_key(
 
 
 def _decode(positive: bytes, negative: bytes, latent: bytes) -> tuple[Any, Any, dict[str, Any]]:
-    import torch
+    from .._native import tensor_loads, validate_latent_artifact_native
 
-    latent_value = torch.load(io.BytesIO(latent), map_location="cpu", weights_only=False)
-    from .._native import validate_latent_artifact_native
-
+    latent_value = tensor_loads(latent)
     validate_latent_artifact_native(latent_value, "Remote Qwen Image 2.1")
-    return (
-        torch.load(io.BytesIO(positive), map_location="cpu", weights_only=False),
-        torch.load(io.BytesIO(negative), map_location="cpu", weights_only=False),
-        latent_value,
-    )
+    return tensor_loads(positive), tensor_loads(negative), latent_value
 
 
 def execute(

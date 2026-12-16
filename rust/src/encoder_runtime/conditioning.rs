@@ -33,7 +33,7 @@ pub(super) fn conditioning_run<'py>(
             .getattr("_get_cached_conditioning_bytes")?
             .call1((&key,))?;
         if !cached.is_none() {
-            return Ok(PyTuple::new(m.py(), [decode_conditioning(m.py(), &cached)?])?.into_any());
+            return Ok(PyTuple::new(m.py(), [decode_conditioning(&cached)?])?.into_any());
         }
         Some(key)
     } else {
@@ -48,7 +48,7 @@ pub(super) fn conditioning_run<'py>(
         m.getattr("_put_cached_conditioning_bytes")?
             .call1((key, &data))?;
     }
-    Ok(PyTuple::new(m.py(), [decode_conditioning(m.py(), &data)?])?.into_any())
+    Ok(PyTuple::new(m.py(), [decode_conditioning(&data)?])?.into_any())
 }
 
 pub(super) fn conditioning_execute<'py>(

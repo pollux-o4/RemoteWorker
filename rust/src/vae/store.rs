@@ -363,12 +363,9 @@ pub(super) fn vae_save_latent(
     if let Some(audio) = audio {
         value.set_item("remote_vae_audio", audio)?;
     }
-    let value = codec::cpu(value.as_any())?;
     let id = unique(py)?;
     atomic(py, &path("temp", &id, "latent.pt")?, |p| {
-        py.import("torch")?
-            .call_method1("save", (value, as_path(py, p)?))?;
-        Ok(())
+        crate::tensor_codec::save_file(value.as_any(), as_path(py, p)?.bind(py))
     })?;
     Ok(id)
 }
@@ -379,18 +376,10 @@ fn load(py: Python<'_>, id: &str) -> PyResult<Py<PyAny>> {
             "공유 latent가 없습니다: {id}. 완료 후 삭제되었거나 저장에 실패했습니다."
         )));
     }
-    let kwargs = PyDict::new(py);
-    kwargs.set_item("map_location", "cpu")?;
-    kwargs.set_item("weights_only", true)?;
-    let value = py.import("torch")?.call_method(
-        "load",
-        (as_path(
-            py,
-            &secure_fs::descriptor_path(&secure_fs::open(&p)?),
-        )?,),
-        Some(&kwargs),
-    )?;
-    let value = codec::restore(&value)?;
+    // 열린 기술자를 붙잡아 둔 채 그 경로로 읽는다(no-follow 열기 이후 경로 교체 차단).
+    let handle = secure_fs::open(&p)?;
+    let file = as_path(py, &secure_fs::descriptor_path(&handle))?;
+    let value = crate::tensor_codec::load_file(file.bind(py))?.unbind();
     codec::latent(value.bind(py))?;
     Ok(value)
 }

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import torch
 
+from remoteworker import _native
 from remoteworker.vae import codec, schema, worker
 from remoteworker.vae import shared_store as store
 
@@ -97,12 +98,6 @@ class NativeVaeLifecycle(unittest.TestCase):
         samples = {"samples": SimpleNamespace(shape=(2**32, 4, 2**32, 2**32))}
         with self.assertRaisesRegex(ValueError, "budget"):
             worker.check_output_budget(vae, samples, "image")
-
-    def test_tensor_metadata_sequence_subtypes_survive_cpu_and_restore(self):
-        value = {"shape": torch.Size([2, 3])}
-        packed = codec.cpu_value(value)
-        self.assertIsInstance(packed["shape"], torch.Size)
-        self.assertIsInstance(codec.restore(packed)["shape"], torch.Size)
 
     def test_publication_directory_swap_cannot_redirect_writer_to_outside(self):
         request_id = "b" * 32
@@ -264,7 +259,7 @@ class NativeVaeLifecycle(unittest.TestCase):
         options = shared_tensor.options("video.vae", "image")
 
         def encode(samples, path, options):
-            torch.save(torch.ones(1, 4, 4, 3), path)
+            _native.tensor_save_file(torch.ones(1, 4, 4, 3), str(path))
             return {"kind": "image"}
 
         receipt = store.publish(request_id, options, encode)

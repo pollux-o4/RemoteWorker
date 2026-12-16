@@ -10,6 +10,7 @@ from unittest.mock import patch
 import torch
 from peer_fixtures import release_capability
 
+from remoteworker import _native
 from remoteworker.vae import (
     codec,
     delivery,
@@ -167,7 +168,7 @@ class SharedTensorContracts(unittest.TestCase):
         request_id = store.save_latent(self.samples)
 
         def bad(samples, path, settings):
-            torch.save(torch.ones(3), path)
+            _native.tensor_save_file(torch.ones(3), str(path))
             return {}
 
         receipt = store.publish(request_id, self.options, bad)
