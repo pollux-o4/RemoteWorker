@@ -156,8 +156,10 @@ export function syncPromptMediaInputs(node) {
     const profile = (node._remotePromptProfiles || []).find((item) => item.id === profileId);
     const serverUrl = node.widgets?.find((widget) => widget.name === "server_url")?.value;
     // Unknown or another peer's policy must never remove persisted links.
-    if (!profile || (node._remotePromptProfilesServerUrl !== undefined && node._remotePromptProfilesServerUrl !== serverUrl)) return;
-    const supported = new Set(profile.accepted_media || []);
+    // OpenAI 호환 모델은 어느 것이든 참조를 받지 않으므로 목록에 없는 모델이어도 정리할 수 있다.
+    const openai = node._remotePromptKind === "openai";
+    if ((!profile && !openai) || (node._remotePromptProfilesServerUrl !== undefined && node._remotePromptProfilesServerUrl !== serverUrl)) return;
+    const supported = new Set(profile?.accepted_media || []);
     const groups = [["image", 8], ["video", 3]];
     for (const [prefix, maximum] of groups) {
         const inputs = (node.inputs || []).map((input) => ({ input, match: PROMPT_MEDIA_INPUT_NAME.exec(input.name || "") }))

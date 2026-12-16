@@ -281,7 +281,8 @@
         "name": "Prompt"
       },
       "profile_id": {
-        "name": "Profile"
+        "name": "Model / profile",
+        "tooltip": "A model on OpenAI-compatible servers, a profile on RemoteWorker servers"
       },
       "api_key": {
         "name": "API key",

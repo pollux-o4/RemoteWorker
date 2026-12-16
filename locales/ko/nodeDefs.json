@@ -454,7 +454,8 @@
         "name": "프롬프트"
       },
       "profile_id": {
-        "name": "프로필"
+        "name": "모델·프로필",
+        "tooltip": "서버 종류에 따라 모델(OpenAI 호환) 또는 프로필(RemoteWorker)"
       },
       "api_key": {
         "name": "API 키",

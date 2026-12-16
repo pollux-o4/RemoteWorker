@@ -54,6 +54,9 @@ export function applyPromptServerKind(node, kind) {
     const widget = node.widgets?.find((item) => item.name === "profile_id");
     if (widget) {
         widget.label = kind === "openai" ? "모델" : "프로필";
+        // 칸이 입력 소켓도 가지면(서브그래프 등) 그 이름도 같이 바꾼다.
+        const socket = node.inputs?.find((input) => input.widget?.name === "profile_id");
+        if (socket) socket.label = widget.label;
         widget.options = { ...(widget.options || {}), tooltip: kind === "openai" ? "서버가 제공하는 모델" : "서버에 등록된 프로필" };
     }
     setWidgetHidden(node._remotePromptDescriptionButton, kind === "openai");
