@@ -151,6 +151,7 @@ class OpenAIPromptEnhancer:
     통합 Prompt Enhancer(RemotePromptEnhancer)가 같은 일을 서버 종류 판별로 한다. 저장된 워크플로용으로만 남긴다.
     """
 
+    # shortcut: 통합 노드로 옮긴 뒤에도 저장된 워크플로가 이 노드를 쓸 수 있어 남김, 저장된 워크플로에서 OpenAIPromptEnhancer 사용처가 0이면 제거
     DEPRECATED = True
 
     @classmethod
