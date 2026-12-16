@@ -356,5 +356,9 @@
         "tooltip": "Maximum wait per request."
       }
     }
+  },
+  "OpenAIPromptEnhancer": {
+    "display_name": "Prompt Enhancer (OpenAI-compatible)",
+    "description": "Rewrite a prompt with any OpenAI-compatible chat API (base_url + api_key + model)."
   }
 }

@@ -205,11 +205,15 @@ class RemotePromptGenerate:
         )
 
 
+from .openai_compat import OpenAIPromptEnhancer  # noqa: E402
+
 NODE_CLASS_MAPPINGS = {
     "RemotePromptEnhancer": RemotePromptEnhancer,
+    "OpenAIPromptEnhancer": OpenAIPromptEnhancer,
     "RemotePromptGenerate": RemotePromptGenerate,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "RemotePromptEnhancer": "Remote Prompt Enhancer",
+    "OpenAIPromptEnhancer": "Prompt Enhancer (OpenAI-compatible)",
     "RemotePromptGenerate": "Remote Prompt Generate (internal)",
 }

@@ -507,5 +507,9 @@
         "name": "Negative 이미지"
       }
     }
+  },
+  "OpenAIPromptEnhancer": {
+    "display_name": "프롬프트 개선 (OpenAI 호환)",
+    "description": "OpenAI 호환 채팅 API(주소+API 키+모델)로 프롬프트를 다듬습니다."
   }
 }
