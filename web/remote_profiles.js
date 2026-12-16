@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { syncPromptMediaInputs } from "./remote_sockets.js";
 import { refreshRemoteChoiceOptions } from "./remote_choices.js";
 import { openPromptProfileManager } from "./remote_profile_dialog.js";
+import { widgetNamed } from "./remote_widgets.js";
 export const PROFILE_MANAGER_OPTION = "프로필 관리…";
 const managerOptions = new Set([PROFILE_MANAGER_OPTION, "Manage profiles..."]);
 
@@ -50,7 +51,7 @@ function setWidgetHidden(widget, hidden) {
 /** 선택 칸 이름과 RemoteWorker 전용 칸(프로필 상세)을 서버 종류에 맞춘다. */
 export function applyPromptServerKind(node, kind) {
     node._remotePromptKind = kind;
-    const widget = node.widgets?.find((item) => item.name === "profile_id");
+    const widget = widgetNamed(node, "profile_id");
     if (widget) {
         widget.label = kind === "openai" ? "모델" : "프로필";
         // 칸이 입력 소켓도 가지면(서브그래프 등) 그 이름도 같이 바꾼다.
@@ -60,17 +61,17 @@ export function applyPromptServerKind(node, kind) {
     }
     setWidgetHidden(node._remotePromptDescriptionButton, kind === "openai");
     // 지시문 칸은 OpenAI 호환 서버에서만 뜻이 있다(RemoteWorker는 프로필이 지시문을 가진다).
-    const instructions = node.widgets?.find((item) => item.name === "system_prompt");
+    const instructions = widgetNamed(node, "system_prompt");
     setWidgetHidden(instructions, kind !== "openai");
     if (instructions) instructions.options.placeholder = "비우면 기본 지시문 사용";
     node.setSize?.([node.size?.[0] ?? 0, (node.computeSize?.() || node.size)[1]]);
 }
 
 export function updateProfileDescription(node) {
-    const profileWidget = node.widgets?.find((widget) => widget.name === "profile_id");
+    const profileWidget = widgetNamed(node, "profile_id");
     const descriptionButton = node._remotePromptDescriptionButton;
     if (!profileWidget || !descriptionButton) return;
-    const serverUrl = node.widgets?.find((widget) => widget.name === "server_url")?.value;
+    const serverUrl = widgetNamed(node, "server_url")?.value;
     const profile = node._remotePromptProfilesServerUrl === undefined || node._remotePromptProfilesServerUrl === serverUrl
         ? (node._remotePromptProfiles || []).find((item) => item.id === profileWidget.value) : null;
     const description = profile?.description;
@@ -104,7 +105,7 @@ export function applyPromptProfiles(node, payload) {
     const profiles = normalizePromptProfiles(payload);
     const kind = promptServerKind(payload);
     removeObsoletePromptManagerInput(node);
-    const widget = node.widgets?.find((item) => item.name === "profile_id");
+    const widget = widgetNamed(node, "profile_id");
     if (!widget) throw new Error("profile_id 위젯을 찾을 수 없습니다");
     const ids = profiles.map((profile) => profile.id);
     if (managerOptions.has(widget.value)) widget.value = "";
@@ -125,7 +126,7 @@ export function applyPromptProfiles(node, payload) {
         widget.options = { ...(widget.options || {}), values: [...ids, PROFILE_MANAGER_OPTION] };
     }
     node._remotePromptProfiles = profiles;
-    node._remotePromptProfilesServerUrl = node.widgets?.find((item) => item.name === "server_url")?.value;
+    node._remotePromptProfilesServerUrl = widgetNamed(node, "server_url")?.value;
     setupPromptProfileManagerShortcut(node);
     applyPromptServerKind(node, kind);
     node.properties = { ...(node.properties || {}), prompt_server_kind: kind };
@@ -175,7 +176,7 @@ export async function refreshPromptProfiles(node, button) {
 }
 
 export function setupPromptProfileManagerShortcut(node) {
-    const widget = node.widgets?.find((item) => item.name === "profile_id");
+    const widget = widgetNamed(node, "profile_id");
     if (!widget || widget._remotePromptProfileManagerShortcut) return;
     const previousCallback = widget.callback;
     let selectedProfileId = managerOptions.has(widget.value) ? "" : (widget.value || "");
