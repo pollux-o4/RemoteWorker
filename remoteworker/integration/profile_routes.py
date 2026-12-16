@@ -78,6 +78,17 @@ def create_profiles_handler(
     return profiles
 
 
+def _split_api_key(payload: Any) -> tuple[Any, str]:
+    """Separate the optional peer credential; Rust validates the rest of the proxy contract."""
+    if not isinstance(payload, dict) or "api_key" not in payload:
+        return payload, ""
+    rest = dict(payload)
+    key = rest.pop("api_key")
+    if not isinstance(key, str):
+        raise ValueError("api_key must be a string")
+    return rest, key
+
+
 def _validate_proxy_payload(payload: Any) -> tuple[str, int]:
     return _native.proxy_config(payload, profile=True)
 
@@ -97,8 +108,9 @@ def create_profile_options_proxy_handler(
 
     async def options(request: Any) -> Any:
         try:
-            server_url, timeout_seconds = _validate_proxy_payload(await request.json())
-            profiles = await asyncio.to_thread(api_factory(server_url, timeout_seconds).list_prompt_enhancer_profiles)
+            payload, api_key = _split_api_key(await request.json())
+            server_url, timeout_seconds = _validate_proxy_payload(payload)
+            profiles = await asyncio.to_thread(api_factory(server_url, timeout_seconds, api_key).list_prompt_enhancer_profiles)
             normalized = [validate_profile_payload(profile).as_public_dict() for profile in profiles]
             return respond({"profiles": normalized})
         except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
@@ -122,7 +134,7 @@ def create_profile_manage_proxy_handler(
 
     async def manage(request: Any) -> Any:
         try:
-            payload = await request.json()
+            payload, api_key = _split_api_key(await request.json())
             server_url, timeout_seconds = _validate_proxy_payload(
                 {
                     "server_url": payload.get("server_url") if isinstance(payload, dict) else None,
@@ -130,7 +142,7 @@ def create_profile_manage_proxy_handler(
                 }
             )
             action = _native.profile_action(payload, proxy=True)
-            api = api_factory(server_url, timeout_seconds)
+            api = api_factory(server_url, timeout_seconds, api_key)
             if action == "upsert":
                 profile = validate_profile_payload(payload["profile"])
                 stored = await asyncio.to_thread(api.upsert_prompt_enhancer_profile, profile.as_public_dict())

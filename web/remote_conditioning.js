@@ -62,6 +62,7 @@ app.registerExtension({
                     if (isPromptEnhancer) return refreshPromptProfiles(node, button);
                     return refreshRemoteOptions(node, button);
                 }, { serialize: false });
+                if (isPromptEnhancer) node._remotePromptRefreshButton = button;
             }
             let vaeButton = null;
             if (isMiniMax || isVaeSelector) {
@@ -145,6 +146,9 @@ app.registerExtension({
                 removeObsoletePromptManagerInput(this);
                 syncPromptMediaInputs(this);
                 updateProfileDescription(this);
+                // 저장된 서버의 프로필을 불러온다: 드롭다운이 열기 전부터 그 서버 목록을 보여 주도록(수동 새로고침 불필요).
+                const button = this._remotePromptRefreshButton;
+                if (button) refreshPromptProfiles(this, button).catch(() => {});
             });
             else if (nodeData.name === "RemoteConditioning") queueMicrotask(() => ensureVisibleImageInput(this));
             return result;

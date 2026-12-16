@@ -367,9 +367,11 @@ class PromptEnhancerRouteTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         routes = profile_load_routes()
 
+        keys = []
+
         class FakeApi:
-            def __init__(self, _url, _timeout):
-                pass
+            def __init__(self, _url, _timeout, api_key=""):
+                keys.append(api_key)
 
             def list_prompt_enhancer_profiles(self):
                 return [
@@ -387,12 +389,16 @@ class PromptEnhancerRouteTests(unittest.IsolatedAsyncioTestCase):
         response = await handler(profile_FakeRequest("POST", {"server_url": "http://127.0.0.1:8188", "timeout_seconds": 5}))
         self.assertEqual(200, response.status)
         self.assertEqual("Fast profile.", response.payload["profiles"][0]["description"])
+        # Given 노드에 외부 피어 키가 있으면 When 목록을 조회할 때 Then 피어 클라이언트로 키가 전달된다
+        keyed = {"server_url": "https://peer.example", "timeout_seconds": 5, "api_key": "k"}
+        self.assertEqual(200, (await handler(profile_FakeRequest("POST", keyed))).status)
+        self.assertEqual(["", "k"], keys)
 
     async def test_same_origin_manager_forwards_only_a_valid_upsert(self) -> None:
         routes = profile_load_routes()
 
         class FakeApi:
-            def __init__(self, _url, _timeout):
+            def __init__(self, _url, _timeout, _api_key=""):
                 pass
 
             def upsert_prompt_enhancer_profile(self, profile):
