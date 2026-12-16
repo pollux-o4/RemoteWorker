@@ -11,8 +11,6 @@ export function promptServerKind(payload) {
     return payload?.kind === "openai" ? "openai" : "remoteworker";
 }
 
-const MODEL_ID = /^[^\s\x00-\x1f]{1,200}$/;
-
 export function normalizePromptProfiles(payload) {
     const profiles = payload?.profiles;
     if (!Array.isArray(profiles)) throw new Error("원격 프로필 목록이 없습니다");
@@ -33,10 +31,11 @@ export function normalizePromptProfiles(payload) {
     });
 }
 
+// 모델 이름 규칙은 서버(openai_compat.is_model_id)가 걸러 보낸다. 여기서는 모양과 중복만 본다.
 function normalizeModels(models) {
     const ids = new Set();
     return models.filter((model) => {
-        if (typeof model?.id !== "string" || !MODEL_ID.test(model.id) || ids.has(model.id)) return false;
+        if (typeof model?.id !== "string" || !model.id || ids.has(model.id)) return false;
         ids.add(model.id);
         return true;
     }).map((model) => ({ id: model.id, description: String(model.description || "OpenAI 호환 모델"), accepted_media: [] }));

@@ -41,7 +41,12 @@ class OpenAICompatServer:
     kind: str = "openai"
 
     def list_options(self) -> list[dict[str, Any]]:
-        return [_model_option(model) for model in self.models]
+        options: dict[str, dict[str, Any]] = {}
+        for model in self.models:
+            option = _model_option(model)
+            if openai_compat.is_model_id(option["id"]):
+                options.setdefault(option["id"], option)
+        return list(options.values())
 
     def enhance(self, prompt: str, profile_id: str, system_prompt: str, media: dict[str, Any]) -> str:
         # 이미지 참조는 RemoteWorker 프로필 전용이다. OpenAI 호환 모델에는 글만 보낸다.

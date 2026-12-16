@@ -406,12 +406,12 @@ class PromptEnhancerRouteTests(unittest.IsolatedAsyncioTestCase):
 
         def lister(url, key, _timeout):
             seen.append((url, key))
-            return "https://llm.example/v1", [{"id": "deepseek-v4.1-flash", "owned_by": "coral"}, {"id": "m2"}]
+            return "https://llm.example/v1", [{"id": "deepseek-v4.1-flash", "owned_by": "coral"}, {"id": "m2"}, {"id": "bad id"}, {"id": "m2"}]
 
         handler = routes.create_profile_options_proxy_handler(NoPeer, profile_FakeResponse, lister)
         # Given 주소가 OpenAI 호환 서버다 When 목록을 조회하면
         response = await handler(profile_FakeRequest("POST", {"server_url": "https://llm.example", "timeout_seconds": 5, "api_key": "k"}))
-        # Then 모델이 선택지가 되고, 미디어 참조는 받지 않는다
+        # Then 이름 규칙에 맞는 모델만 한 번씩 선택지가 되고, 미디어 참조는 받지 않는다
         self.assertEqual(200, response.status)
         self.assertEqual("openai", response.payload["kind"])
         self.assertEqual(

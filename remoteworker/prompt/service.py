@@ -107,9 +107,6 @@ class DynamicPromptMedia(dict[str, tuple[Any, ...]]):
         return ("IMAGE",)
 
 
-_MODEL_ID = re.compile(r"^[^\s\x00-\x1f]{1,200}$")
-
-
 class RemotePromptEnhancer:
     """Enhance a prompt on whatever server the address points at, and emit plain text for any graph.
 
@@ -145,7 +142,9 @@ class RemotePromptEnhancer:
 
         verdict = encoder_local_inputs_native("prompt", locals())
         # OpenAI 호환 모델 이름(점·슬래시·대문자 포함)은 프로필 id 규칙 밖이다. 어느 쪽인지는 실행 때 주소로 정한다.
-        if verdict is not True and isinstance(profile_id, str) and _MODEL_ID.fullmatch(profile_id):
+        from .openai_compat import is_model_id
+
+        if verdict is not True and is_model_id(profile_id):
             return True
         return verdict
 

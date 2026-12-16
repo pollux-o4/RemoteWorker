@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -28,6 +29,14 @@ GENERIC_SYSTEM_PROMPT = (
     "Return only the prompt text: no headings, quotation marks, Markdown, or explanation."
 )
 _PROBE_TTL_SECONDS = 600.0
+# 모델 이름 규칙의 유일한 원본(경로가 걸러 보내고 브라우저는 믿는다). 프로필 id(Rust validate_profile_id_native)보다 넓다.
+_MODEL_ID = re.compile(r"^[^\s\x00-\x1f]{1,200}$")
+
+
+def is_model_id(value: object) -> bool:
+    return isinstance(value, str) and _MODEL_ID.fullmatch(value) is not None
+
+
 _probe_cache: dict[tuple[str, str], tuple[float, str | None]] = {}
 
 

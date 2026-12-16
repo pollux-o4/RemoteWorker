@@ -486,7 +486,7 @@ assert.equal(select('', ['first']), '');
                 _remotePromptDescriptionButton: description, removeInput(i) { this.inputs.splice(i, 1); }, addInput() {} };
             // Given 주소가 OpenAI 호환 서버로 판별됐다 When 목록을 적용하면
             const count = applyPromptProfiles(node, { kind: "openai", profiles: [
-                { id: "deepseek-v4.1-flash", description: "coral 모델", accepted_media: [] }, { id: "bad id" }] });
+                { id: "deepseek-v4.1-flash", description: "coral 모델", accepted_media: [] }, { id: "" }] });
             // Then 칸 이름은 모델, 다른 서버의 프로필 값은 첫 모델로, 관리 항목과 상세 버튼은 숨는다
             assert.equal(count, 1);
             assert.equal(profile.label, "모델");
