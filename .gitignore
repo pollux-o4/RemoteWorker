@@ -15,3 +15,6 @@ remote-prompt-enhancer-profiles.json
 /target/
 *.so
 *.whl
+node_modules/
+node_modules/
+.venv/
