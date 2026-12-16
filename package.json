@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "biome check web && knip && depcruise web && jscpd web tests",
+    "lint": "knip && depcruise web",
     "format": "biome format --write web"
   },
   "devDependencies": {

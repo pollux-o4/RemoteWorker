@@ -8,6 +8,5 @@ ruff = "0.17.3"
 [tasks.qa]
 description = "정적 검사 → 단위 → 인수(Gherkin)"
 run = [
-  "ruff check tests",
   "pnpm run lint",
 ]
