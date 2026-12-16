@@ -93,13 +93,15 @@ def execute(
     return encoder_execute_native("prompt", sys.modules[__name__], locals())
 
 
-class DynamicPromptMedia(dict[str, tuple[str]]):
-    """Declare autogrow image/video sockets; profile policy validates their use."""
+class DynamicPromptMedia(dict[str, tuple[Any, ...]]):
+    """Declare autogrow image/video sockets plus fixed optional inputs; profile policy validates media use."""
 
     def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and _DYNAMIC_MEDIA_NAME.fullmatch(key) is not None
+        return super().__contains__(key) or (isinstance(key, str) and _DYNAMIC_MEDIA_NAME.fullmatch(key) is not None)
 
-    def __getitem__(self, key: str) -> tuple[str]:
+    def __getitem__(self, key: str) -> tuple[Any, ...]:
+        if super().__contains__(key):
+            return super().__getitem__(key)
         if key not in self:
             raise KeyError(key)
         return ("IMAGE",)
@@ -117,7 +119,8 @@ class RemotePromptEnhancer:
                 "server_url": ("STRING", {"default": DEFAULT_SERVER_URL}),
                 "timeout_seconds": ("INT", {"default": 180, "min": 5, "max": 1800}),
             },
-            "optional": DynamicPromptMedia(),
+            # 비우면 RemoteWorker 로컬 설정의 api_key를 쓴다(외부 피어 인증).
+            "optional": DynamicPromptMedia(api_key=("STRING", {"default": ""})),
         }
 
     RETURN_TYPES = ("STRING",)
@@ -141,6 +144,7 @@ class RemotePromptEnhancer:
         profile_id: str,
         server_url: str = DEFAULT_SERVER_URL,
         timeout_seconds: int = 180,
+        api_key: str = "",
         **media: Any,
     ) -> tuple[str]:
         import sys

@@ -11,6 +11,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from .. import _native
+from ..defaults import LOCAL_SETTINGS
 from .protocol import (
     _parse_env_positive_int,
     _validate_server_url,
@@ -31,9 +32,11 @@ class RemoteHttpError(RuntimeError):
 
 
 class HttpComfyApi:
-    def __init__(self, server_url: str, timeout_seconds: int) -> None:
+    def __init__(self, server_url: str, timeout_seconds: int, api_key: str = "") -> None:
         self._server_url = _validate_server_url(server_url)
         self._timeout_seconds = timeout_seconds
+        # 빈 입력이면 로컬 설정 키: 워크플로·노드 정의에 비밀값을 남기지 않는 기본 경로.
+        self._api_key = api_key.strip() or LOCAL_SETTINGS.get("api_key", "")
 
     def _request(
         self,
@@ -43,6 +46,8 @@ class HttpComfyApi:
         content_type: str = "application/json",
     ) -> bytes:
         headers = {"Accept": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         if data is not None:
             headers["Content-Type"] = content_type
         request = Request(
