@@ -12,6 +12,11 @@ pre-commit:
     cargo-clippy:
       run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
+commit-msg:
+  commands:
+    commit-policy:
+      run: python3 tools/commit_policy.py --message-file {1}
+
 pre-push:
   commands:
     main-guard:
