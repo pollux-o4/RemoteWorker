@@ -163,29 +163,10 @@ class RemotePromptEnhancer:
         system_prompt: str = "",
         **media: Any,
     ) -> tuple[str]:
-        import sys
+        from .servers import resolve_server
 
-        from . import openai_compat
-
-        base = openai_compat.openai_base(server_url, api_key, timeout_seconds)
-        if base is not None:
-            # 이미지 참조는 RemoteWorker 프로필 전용이다. OpenAI 호환 모델에는 글만 보낸다.
-            return (
-                openai_compat.chat(
-                    base,
-                    api_key,
-                    profile_id,
-                    system_prompt.strip() or openai_compat.system_prompt(),
-                    prompt,
-                    timeout_seconds,
-                ),
-            )
-
-        from .._native import encoder_run_native
-
-        # 네이티브 실행기는 노드 입력만 받는다: OpenAI 경로에서 생긴 이름은 넘기지 않는다.
-        del base, openai_compat, system_prompt
-        return encoder_run_native("prompt", sys.modules[__name__], locals())
+        server = resolve_server(server_url, api_key, timeout_seconds)
+        return (server.enhance(prompt, profile_id, system_prompt, media),)
 
 
 class RemotePromptGenerate:
