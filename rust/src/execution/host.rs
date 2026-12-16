@@ -410,8 +410,9 @@ fn execute_job(
         .call_method0("pause_background_scan")?;
     let server = host.getattr("server")?;
     server.setattr("last_prompt_id", &prompt_id)?;
-    server.setattr(
-        "workflow_metadata",
+    // ComfyUI 0.49: workflow_metadata는 prompt_id별 dict다.
+    server.getattr("workflow_metadata")?.set_item(
+        &prompt_id,
         prompt
             .get_item(3)?
             .call_method1("get", ("workflow_metadata", PyDict::new(py)))?,
@@ -420,6 +421,15 @@ fn execute_job(
     extra.update(prompt.get_item(5)?.cast::<pyo3::types::PyMapping>()?)?;
     job.setattr("extra", &extra)?;
     job.setattr("outputs", prompt.get_item(4)?)?;
+    // ComfyUI 0.49: 실행 결과(success·status_messages·history_result)는 execute가 돌려주는 PromptRun에 있다.
+    let failed_run = || -> PyResult<Bound<'_, PyAny>> {
+        let run = py
+            .import("execution")?
+            .getattr("PromptRun")?
+            .call1((&prompt_id, extra.get_item("client_id")?))?;
+        failed(&run)?;
+        Ok(run)
+    };
     let execution = (|| {
         let cancelled = with_context(&host.getattr("queue")?.getattr("mutex")?, || {
             let state = policy(host)?;
@@ -429,36 +439,38 @@ fn execute_job(
             Ok(pending || job.getattr("cancel")?.call_method0("is_set")?.is_truthy()?)
         })?;
         if cancelled {
-            executor.setattr("status_messages", PyList::empty(py))?;
+            let run = failed_run()?;
             let data = PyDict::new(py);
             data.set_item("prompt_id", &prompt_id)?;
             data.set_item("node_id", py.None())?;
             data.set_item("executed", PyList::empty(py))?;
             let kw = PyDict::new(py);
             kw.set_item("broadcast", true)?;
-            executor.call_method("add_message", ("execution_interrupted", data), Some(&kw))?;
-            failed(executor)?;
+            executor.call_method(
+                "add_message",
+                (&run, "execution_interrupted", data),
+                Some(&kw),
+            )?;
+            Ok::<Bound<'_, PyAny>, PyErr>(run)
         } else {
             executor.call_method1(
                 "execute",
-                (prompt.get_item(2)?, &prompt_id, extra, prompt.get_item(4)?),
-            )?;
+                (prompt.get_item(2)?, &prompt_id, &extra, prompt.get_item(4)?),
+            )
         }
-        Ok::<(), PyErr>(())
     })();
-    let escaped = match execution {
+    let (run, escaped) = match execution {
+        Ok(run) => (run, None),
         Err(error) if error.is_instance_of::<PyException>(py) => {
             log(source, "Pipeline execution failed", &error)?;
-            failed(executor)?;
-            None
+            (failed_run()?, None)
         }
-        Err(error) => Some(error),
-        Ok(_) => None,
+        Err(error) => (failed_run()?, Some(error)),
     };
     // Completion mirrors the host finally block, including uncaught BaseException paths.
     let kw = PyDict::new(py);
     let state = PyDict::new(py);
-    let success = executor.getattr("success")?;
+    let success = run.getattr("success")?;
     state.set_item(
         "status_str",
         if success.is_truthy()? {
@@ -468,7 +480,7 @@ fn execute_job(
         },
     )?;
     state.set_item("completed", &success)?;
-    state.set_item("messages", executor.getattr("status_messages")?)?;
+    state.set_item("messages", run.getattr("status_messages")?)?;
     kw.set_item(
         "status",
         prompt_queue
@@ -478,17 +490,19 @@ fn execute_job(
     kw.set_item("process_item", wrap_pyfunction!(host_history_item, py)?)?;
     host.getattr("queue")?.call_method(
         "task_done",
-        (item_id, executor.getattr("history_result")?),
+        (item_id, run.getattr("history_result")?),
         Some(&kw),
     )?;
     let done = PyDict::new(py);
     done.set_item("node", py.None())?;
-    done.set_item("prompt_id", prompt_id)?;
-    server.call_method1(
-        "send_sync",
-        ("executing", done, server.getattr("client_id")?),
-    )?;
-    server.setattr("workflow_metadata", PyDict::new(py))?;
+    done.set_item("prompt_id", &prompt_id)?;
+    let client_id = run.getattr("client_id")?;
+    if !client_id.is_none() {
+        server.call_method1("send_sync", ("executing", done, client_id))?;
+    }
+    server
+        .getattr("workflow_metadata")?
+        .call_method1("pop", (&prompt_id, py.None()))?;
     source.getattr("logging")?.call_method1(
         "info",
         (
@@ -501,11 +515,11 @@ fn execute_job(
         None => Ok(()),
     }
 }
-fn failed(executor: &Bound<'_, PyAny>) -> PyResult<()> {
-    executor.setattr("success", false)?;
-    let result = PyDict::new(executor.py());
-    result.set_item("outputs", PyDict::new(executor.py()))?;
-    executor.setattr("history_result", result)
+fn failed(run: &Bound<'_, PyAny>) -> PyResult<()> {
+    run.setattr("success", false)?;
+    let result = PyDict::new(run.py());
+    result.set_item("outputs", PyDict::new(run.py()))?;
+    run.setattr("history_result", result)
 }
 #[pyfunction]
 fn host_remote(
