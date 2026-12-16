@@ -107,8 +107,15 @@ class DynamicPromptMedia(dict[str, tuple[Any, ...]]):
         return ("IMAGE",)
 
 
+_MODEL_ID = re.compile(r"^[^\s\x00-\x1f]{1,200}$")
+
+
 class RemotePromptEnhancer:
-    """Execute an peer-owned enhancement profile and emit plain text for any graph."""
+    """Enhance a prompt on whatever server the address points at, and emit plain text for any graph.
+
+    서버 종류는 주소로 판별한다: OpenAI 호환(/v1/models 응답)이면 profile_id가 모델 이름이고
+    /chat/completions로 보낸다. 아니면 RemoteWorker 피어의 프로필을 실행한다.
+    """
 
     @classmethod
     def INPUT_TYPES(cls) -> dict[str, dict[str, Any]]:
@@ -120,7 +127,11 @@ class RemotePromptEnhancer:
                 "timeout_seconds": ("INT", {"default": 180, "min": 5, "max": 1800}),
             },
             # 비우면 RemoteWorker 로컬 설정의 api_key를 쓴다(외부 피어 인증).
-            "optional": DynamicPromptMedia(api_key=("STRING", {"default": ""})),
+            # system_prompt는 OpenAI 호환 서버에서만 쓴다(RemoteWorker는 프로필이 지시문을 가진다). 비우면 기본 지시문.
+            "optional": DynamicPromptMedia(
+                api_key=("STRING", {"default": ""}),
+                system_prompt=("STRING", {"multiline": True, "default": ""}),
+            ),
         }
 
     RETURN_TYPES = ("STRING",)
@@ -132,7 +143,11 @@ class RemotePromptEnhancer:
     def VALIDATE_INPUTS(cls, profile_id: Any, **_kwargs: Any) -> bool | str:
         from .._native import encoder_local_inputs_native
 
-        return encoder_local_inputs_native("prompt", locals())
+        verdict = encoder_local_inputs_native("prompt", locals())
+        # OpenAI 호환 모델 이름(점·슬래시·대문자 포함)은 프로필 id 규칙 밖이다. 어느 쪽인지는 실행 때 주소로 정한다.
+        if verdict is not True and isinstance(profile_id, str) and _MODEL_ID.fullmatch(profile_id):
+            return True
+        return verdict
 
     @classmethod
     def IS_CHANGED(cls, **_kwargs: Any) -> float:
@@ -145,12 +160,31 @@ class RemotePromptEnhancer:
         server_url: str = DEFAULT_SERVER_URL,
         timeout_seconds: int = 180,
         api_key: str = "",
+        system_prompt: str = "",
         **media: Any,
     ) -> tuple[str]:
         import sys
 
+        from . import openai_compat
+
+        base = openai_compat.openai_base(server_url, api_key, timeout_seconds)
+        if base is not None:
+            # 이미지 참조는 RemoteWorker 프로필 전용이다. OpenAI 호환 모델에는 글만 보낸다.
+            return (
+                openai_compat.chat(
+                    base,
+                    api_key,
+                    profile_id,
+                    system_prompt.strip() or openai_compat.system_prompt(),
+                    prompt,
+                    timeout_seconds,
+                ),
+            )
+
         from .._native import encoder_run_native
 
+        # 네이티브 실행기는 노드 입력만 받는다: OpenAI 경로에서 생긴 이름은 넘기지 않는다.
+        del base, openai_compat, system_prompt
         return encoder_run_native("prompt", sys.modules[__name__], locals())
 
 
@@ -213,7 +247,7 @@ NODE_CLASS_MAPPINGS = {
     "RemotePromptGenerate": RemotePromptGenerate,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "RemotePromptEnhancer": "Remote Prompt Enhancer",
+    "RemotePromptEnhancer": "Prompt Enhancer",
     "OpenAIPromptEnhancer": "Prompt Enhancer (OpenAI-compatible)",
     "RemotePromptGenerate": "Remote Prompt Generate (internal)",
 }

@@ -267,11 +267,12 @@
     }
   },
   "RemotePromptEnhancer": {
-    "display_name": "Remote Prompt",
-    "description": "Generate a prompt with the selected profile.",
+    "display_name": "Prompt Enhancer",
+    "description": "Detects the server from its address and enhances the prompt · OpenAI-compatible servers list models, RemoteWorker servers list profiles",
     "inputs": {
       "server_url": {
-        "name": "Server"
+        "name": "server address",
+        "tooltip": "OpenAI-compatible server (e.g. https://api.openai.com) or a RemoteWorker ComfyUI address"
       },
       "timeout_seconds": {
         "name": "Timeout (s)"
@@ -281,6 +282,14 @@
       },
       "profile_id": {
         "name": "Profile"
+      },
+      "api_key": {
+        "name": "API key",
+        "tooltip": "Leave empty to use the key from defaults.json, so the workflow never stores it"
+      },
+      "system_prompt": {
+        "name": "instructions",
+        "tooltip": "Instructions sent to an OpenAI-compatible server · empty uses the default"
       }
     }
   },

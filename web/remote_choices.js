@@ -234,7 +234,7 @@ export async function refreshRemoteChoiceOptions(node, button, config) {
         const label = config.failureLabel(detail);
         setLabel(label);
         if (config.notify !== false) app.extensionManager?.toast?.add({ severity: "error", summary: label,
-            detail: `${detail.slice(0, 180)} 서버 주소 확인 후 재시도하세요. 기존 선택 유지.`, life: 7000 });
+            detail: `${detail.slice(0, 180)} ${config.failureHint ?? "서버 주소 확인 후 재시도하세요."} 기존 선택 유지.`.replace(/\s+/g, " "), life: 7000 });
         console.warn(config.warningPrefix, error);
     } finally {
         if (button._remoteChoiceRequest === request) {

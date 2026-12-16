@@ -12,6 +12,8 @@ from collections.abc import Callable
 from typing import Any
 
 from .. import _native
+from ..core.transport import RemoteHttpError
+from ..prompt.openai_compat import list_models
 from ..prompt.profiles import PromptEnhancerProfileStore, validate_profile_payload
 from ..prompt.transport import PromptComfyApi
 
@@ -93,9 +95,17 @@ def _validate_proxy_payload(payload: Any) -> tuple[str, int]:
     return _native.proxy_config(payload, profile=True)
 
 
+def _model_option(model: dict[str, Any]) -> dict[str, Any]:
+    """OpenAI 모델을 프로필 선택지 모양으로: 설명은 제공자, 미디어 참조는 받지 않음."""
+    owner = model.get("owned_by")
+    description = f"{owner} 모델" if isinstance(owner, str) and owner.strip() else "OpenAI 호환 모델"
+    return {"id": model["id"].strip(), "description": description, "accepted_media": []}
+
+
 def create_profile_options_proxy_handler(
     api_factory: Callable[[str, int], Any] = PromptComfyApi,
     json_response: Callable[..., Any] | None = None,
+    models_lister: Callable[[str, str, float], Any] = list_models,
 ) -> Callable[[Any], Any]:
     """Expose peer profile descriptions to the caller-hosted frontend without CORS."""
 
@@ -110,9 +120,18 @@ def create_profile_options_proxy_handler(
         try:
             payload, api_key = _split_api_key(await request.json())
             server_url, timeout_seconds = _validate_proxy_payload(payload)
-            profiles = await asyncio.to_thread(api_factory(server_url, timeout_seconds, api_key).list_prompt_enhancer_profiles)
+            # 판별은 짧게: 응답 없는 주소에서 "조회 중"이 오래 머물지 않게.
+            found = await asyncio.to_thread(models_lister, server_url, api_key, min(timeout_seconds, 8))
+            if found is not None:
+                return respond({"kind": "openai", "profiles": [_model_option(model) for model in found[1]]})
+            try:
+                profiles = await asyncio.to_thread(api_factory(server_url, timeout_seconds, api_key).list_prompt_enhancer_profiles)
+            except RemoteHttpError as exc:
+                if exc.status != 404:
+                    raise
+                raise RuntimeError("이 주소에서 프롬프트 개선 서버를 찾지 못함. OpenAI 호환 서버 주소나 RemoteWorker의 ComfyUI 주소를 적으세요.") from exc
             normalized = [validate_profile_payload(profile).as_public_dict() for profile in profiles]
-            return respond({"profiles": normalized})
+            return respond({"kind": "remoteworker", "profiles": normalized})
         except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
             return respond(_error("upstream_failure", str(exc)), status=502)
 

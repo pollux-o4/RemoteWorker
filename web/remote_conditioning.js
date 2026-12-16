@@ -110,6 +110,19 @@ app.registerExtension({
                     return callbackResult;
                 };
                 queueMicrotask(() => syncPromptMediaInputs(node));
+                // 주소나 키를 고치면 목록을 알아서 다시 읽는다(새로고침 버튼을 찾지 않아도 되게).
+                let pending = null;
+                for (const name of ["server_url", "api_key"]) {
+                    const widget = node.widgets?.find((item) => item.name === name);
+                    if (!widget) continue;
+                    const previous = widget.callback;
+                    widget.callback = function () {
+                        const callbackResult = previous?.apply(this, arguments);
+                        clearTimeout(pending);
+                        pending = setTimeout(() => refreshPromptProfiles(node, button).catch(() => {}), 700);
+                        return callbackResult;
+                    };
+                }
             }
             if (isMiniMaxReference) {
                 const onConnectionsChange = node.onConnectionsChange;
@@ -128,6 +141,8 @@ app.registerExtension({
             if (isMiniMaxReference) syncMiniMaxReferenceInputs(node);
             else if (nodeData.name === "RemoteConditioning") ensureVisibleImageInput(node);
             node.setSize?.(node.computeSize?.() || node.size);
+            // 칸 이름과 주소·모델 이름이 잘리지 않을 만큼(새로 만든 노드만; 저장된 크기는 onConfigure가 되돌린다).
+            if (isPromptEnhancer && node.size?.[0] < 340) node.setSize?.([340, node.size[1]]);
             return result;
         };
         nodeType.prototype.onConfigure = function () {

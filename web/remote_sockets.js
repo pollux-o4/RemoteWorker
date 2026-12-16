@@ -163,7 +163,9 @@ export function syncPromptMediaInputs(node) {
         const inputs = (node.inputs || []).map((input) => ({ input, match: PROMPT_MEDIA_INPUT_NAME.exec(input.name || "") }))
             .filter(({ match }) => match?.[1] === prefix);
         const highestConnected = Math.max(-1, ...inputs.filter(({ input }) => input.link != null).map(({ match }) => Number(match[2])));
-        const target = supported.has(prefix) ? Math.min(maximum - 1, Math.max(0, highestConnected + 1)) : -1;
+        // OpenAI 호환 모델은 참조를 쓰지 않는다: 빈 칸은 걷고, 이미 이어진 선은 끊지 않는다.
+        const unsupported = node._remotePromptKind === "openai" ? highestConnected : -1;
+        const target = supported.has(prefix) ? Math.min(maximum - 1, Math.max(0, highestConnected + 1)) : unsupported;
         for (let index = (node.inputs?.length || 0) - 1; index >= 0; index -= 1) {
             const match = PROMPT_MEDIA_INPUT_NAME.exec(node.inputs[index]?.name || "");
             if (match?.[1] === prefix && Number(match[2]) > target) node.removeInput(index);
@@ -193,7 +195,9 @@ export function syncPromptMediaInputs(node) {
             if (link) link.target_slot = index;
         }
     }
-    node.setSize?.(node.computeSize?.() || node.size);
+    // 높이만 내용에 맞춘다: 사용자가 넓힌 폭은 줄이지 않는다.
+    const fitted = node.computeSize?.();
+    if (fitted) node.setSize?.([Math.max(node.size?.[0] ?? 0, fitted[0]), fitted[1]]);
     app.graph?.setDirtyCanvas?.(true, true);
 }
 
