@@ -61,6 +61,10 @@ Use an origin such as `http://127.0.0.1:8188`, without a path, query, fragment, 
 
 RemoteWorker does not add authentication or encryption to ComfyUI. Use a trusted network or a separately secured connection.
 
+For a peer behind the `X-RW-Token` token gateway, map each normalized origin (`scheme://host[:port]`, lowercase, default port omitted) to its token in `~/.config/remoteworker/tokens.json` (or `RW_TOKENS_FILE`).
+Example: `{"https://peer.example.com": "<token>", "http://127.0.0.1:8188": "<token>"}`.
+`HttpComfyApi` attaches `X-RW-Token` automatically without storing tokens in workflow graphs, and reloads the file when its mtime changes.
+
 ## Documentation
 
 - [Architecture and shared contracts](docs/ARCHITECTURE.md)
