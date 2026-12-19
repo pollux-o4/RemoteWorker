@@ -17,3 +17,4 @@ remote-prompt-enhancer-profiles.json
 *.whl
 node_modules/
 .venv/
+mise.local.toml

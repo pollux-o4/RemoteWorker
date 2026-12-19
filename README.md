@@ -75,9 +75,12 @@ Example: `{"https://peer.example.com": "<token>", "http://127.0.0.1:8188": "<tok
 `main` is the integration branch; `user` contains validated changes. The collection repository tracks `user`.
 
 Run tests in a ComfyUI Python environment. Node.js is required for JavaScript contract tests.
+Point `mise run remoteworker:test` at that environment in an untracked `mise.local.toml`:
 
-```sh
-REMOTEWORKER_CONFIG="" python -m unittest discover -s tests -q
+```toml
+[env]
+COMFYUI_DIR = "/path/to/ComfyUI"
+COMFYUI_PYTHON = "/path/to/ComfyUI/venv/bin/python"
 ```
 
 The native Qwen V3 schema test needs ComfyUI on `PYTHONPATH` and is otherwise skipped:

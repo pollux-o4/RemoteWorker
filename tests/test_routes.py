@@ -8,6 +8,7 @@ import threading
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 def conditioning_load_routes_module():
@@ -328,7 +329,11 @@ class profile_FakeResponse:
 class PromptEnhancerRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_nvi_route_lists_describes_upserts_and_deletes_profiles(self) -> None:
         routes = profile_load_routes()
-        with tempfile.TemporaryDirectory() as directory:
+        # 경로 계약만 검사: 이 PC에 설치된 text_encoders 목록에 결과가 좌우되지 않게 격리
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(routes, "_validate_local_profile_availability", lambda _profile: None),
+        ):
             registry = Path(directory) / "profiles.json"
             handler = routes.create_profiles_handler(
                 lambda: routes.PromptEnhancerProfileStore(registry),

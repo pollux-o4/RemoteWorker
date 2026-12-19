@@ -1,27 +1,141 @@
-.remote-preparation {color:var(--fg-color,#e4e4e7);background:var(--comfy-menu-bg,#202124);border:1px solid #454545;border-radius:10px;padding:20px;width:min(560px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto;overflow-wrap:anywhere}
-.remote-preparation::backdrop {background:#0009}
-.remote-preparation[open] {display:flex;flex-direction:column;gap:14px}
-.remote-preparation header {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.remote-preparation h2 {font-size:18px;margin:0}
-.remote-preparation button {color:inherit;background:#303236;border:1px solid #555;border-radius:6px;padding:8px 14px;min-height:36px;max-width:100%;cursor:pointer;font:inherit;overflow-wrap:anywhere}
-.remote-preparation :is(button,summary):focus-visible {outline:2px solid #b4d8d2;outline-offset:3px}
-.remote-preparation button:disabled {opacity:.6;cursor:wait}
-.remote-preparation > p {margin:0}
-.remote-preparation > button {align-self:flex-end}
-.remote-preparation .preparation-hint {color:#b1b1b6;font-size:13px;line-height:1.5}
-.remote-preparation .preparation-schedule {padding:10px 12px;border:1px solid var(--border-color,#444);border-radius:6px}
-.remote-preparation [hidden] {display:none}
-.remote-preparation .preparation-schedule p {margin:0;line-height:1.5;font-size:13px}
-.remote-preparation ul {list-style:none;padding:0;margin:0;display:grid;gap:8px}
-.remote-preparation li {display:flex;flex-wrap:wrap;gap:6px 12px;line-height:1.5}
-.remote-preparation code {color:var(--descrip-text,#bbb);font-size:12px}
-.remote-preparation summary {cursor:pointer;padding:8px 0;color:var(--descrip-text,#bbb)}
-.preparation-events section {padding:12px 0;border-top:1px solid #454545}
-.preparation-events p {margin:5px 0;overflow-wrap:anywhere;font-size:13px}
-.preparation-events time {color:#aaa;font-size:12px}
-.remote-preparation-sidebar {padding:16px;box-sizing:border-box}
-.remote-preparation-sidebar button {padding:10px 14px;border:1px solid var(--border-color,#555);border-radius:6px;background:var(--comfy-input-bg,#303236);color:var(--fg-color,#eee);cursor:pointer;max-width:100%;min-height:36px}
-.remote-preparation-sidebar button:focus-visible {outline:2px solid #b4d8d2;outline-offset:3px}
-@media(max-width:360px) {.remote-preparation {padding:14px}}
+.remote-preparation {
+  color: var(--fg-color, #e4e4e7);
+  background: var(--comfy-menu-bg, #202124);
+  border: 1px solid #454545;
+  border-radius: 10px;
+  padding: 20px;
+  width: min(560px, calc(100vw - 24px));
+  box-sizing: border-box;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.remote-preparation::backdrop {
+  background: #0009;
+}
+.remote-preparation[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.remote-preparation header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.remote-preparation h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.remote-preparation button {
+  color: inherit;
+  background: #303236;
+  border: 1px solid #555;
+  border-radius: 6px;
+  padding: 8px 14px;
+  min-height: 36px;
+  max-width: 100%;
+  cursor: pointer;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.remote-preparation :is(button, summary):focus-visible {
+  outline: 2px solid #b4d8d2;
+  outline-offset: 3px;
+}
+.remote-preparation > p {
+  margin: 0;
+}
+.remote-preparation > button {
+  align-self: flex-end;
+}
+.remote-preparation button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.remote-preparation .preparation-hint {
+  color: #b1b1b6;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.remote-preparation .preparation-schedule {
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #444);
+  border-radius: 6px;
+}
+.remote-preparation [hidden] {
+  display: none;
+}
+.remote-preparation .preparation-schedule p {
+  margin: 0;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.remote-preparation ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.remote-preparation li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  line-height: 1.5;
+}
+.remote-preparation code {
+  color: var(--descrip-text, #bbb);
+  font-size: 12px;
+}
+.remote-preparation summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--descrip-text, #bbb);
+}
+.remote-preparation .preparation-events section {
+  padding: 12px 0;
+  border-top: 1px solid #454545;
+}
+.remote-preparation .preparation-events p {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.remote-preparation .preparation-events time {
+  color: #aaa;
+  font-size: 12px;
+}
+.remote-preparation-sidebar {
+  padding: 16px;
+  box-sizing: border-box;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: 사이드바 탭은 대화상자(.remote-preparation) 밖 별도 루트 */
+.remote-preparation-sidebar button {
+  padding: 10px 14px;
+  border: 1px solid var(--border-color, #555);
+  border-radius: 6px;
+  background: var(--comfy-input-bg, #303236);
+  color: var(--fg-color, #eee);
+  cursor: pointer;
+  max-width: 100%;
+  min-height: 36px;
+}
+.remote-preparation-sidebar button:focus-visible {
+  outline: 2px solid #b4d8d2;
+  outline-offset: 3px;
+}
+@media (max-width: 360px) {
+  .remote-preparation {
+    padding: 14px;
+  }
+}
 
-.remote-preparation .preparation-jobs code {display:block;white-space:normal;overflow-wrap:anywhere;margin-top:6px}
+.remote-preparation .preparation-jobs code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}

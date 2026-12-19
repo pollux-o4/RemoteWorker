@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "knip && depcruise web"
+    "lint": "biome check web && knip && depcruise web",
+    "format": "biome format --write web"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "dependency-cruiser": "^18.9.1",
     "knip": "^6.56.0"
   }

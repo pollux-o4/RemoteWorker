@@ -22,8 +22,12 @@ description = "Git 훅 설치(pre-commit·pre-push)"
 run = "lefthook install"
 
 [tasks."remoteworker:test"]
-description = "RemoteWorker Python 계약 테스트"
-run = "python -m unittest discover -s tests -q"
+description = "RemoteWorker Python 계약 테스트(ComfyUI 환경 · mise.local.toml의 COMFYUI_DIR·COMFYUI_PYTHON)"
+run = '''
+: "${COMFYUI_DIR:?mise.local.toml [env]에 COMFYUI_DIR(ComfyUI 체크아웃 경로) 지정}"
+: "${COMFYUI_PYTHON:?mise.local.toml [env]에 COMFYUI_PYTHON(ComfyUI 가상환경 python) 지정}"
+REMOTEWORKER_CONFIG="" PYTHONPATH="$COMFYUI_DIR:." "$COMFYUI_PYTHON" -m unittest discover -s tests -q
+'''
 
 [tasks.test]
 description = "Python·Rust 테스트"

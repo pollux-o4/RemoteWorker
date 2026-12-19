@@ -282,6 +282,7 @@ class NativeShutdownTests(unittest.TestCase):
             host = ComfyHost(SimpleNamespace())
             host.executor = lambda: torch.zeros(2, 2)
             host.housekeeping = lambda: None
+            host.yield_points = SimpleNamespace(install=lambda: None)  # install_cancel() 경로 밖: 종료 계약만 검사
             ready = threading.Event()
             def take(**kwargs):
                 ready.set()

@@ -1,0 +1,176 @@
+// overrides: 기존 복잡도 위반 래칫 — 파일별 현재 최댓값이 상한. 함수를 나누면 값을 낮추고 15 이하면 항목 삭제
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "web/**"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 120
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "web/preparation.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 43
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/remote_choices.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 27
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/remote_model_definitions.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 16
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/remote_profile_dialog.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 34
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/remote_profiles.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 22
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/remote_sockets.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 39
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/scheduler_view.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 43
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/uploadcond.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 25
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/vae_delivery.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 22
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
