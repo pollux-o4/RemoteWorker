@@ -7,6 +7,7 @@ from .._native import vae_build_workflow as build_workflow
 from .._native import vae_execute_warmup as execute_warmup
 from .._native import vae_preflight as preflight
 from ..core.artifacts import RemoteArtifactSpec
+from ..core.protocol import DEFAULT_PEER_MEMORY_POLICY
 from ..core.transport import HttpComfyApi
 from ..defaults import DEFAULT_SERVER_URL
 from ..preparation.capabilities import Preparation
@@ -111,7 +112,7 @@ class RemoteVAEDecode:
         vae_name,
         server_url=DEFAULT_SERVER_URL,
         timeout_seconds=600,
-        memory_policy="release_after_result",
+        memory_policy=DEFAULT_PEER_MEMORY_POLICY,
         tiled=False,
         tile_size=DECODE_DEFAULTS["tile_size"],
         overlap=DECODE_DEFAULTS["overlap"],

@@ -9,6 +9,7 @@ import torch
 
 import remoteworker.core.artifacts as artifact_remote_artifacts
 import remoteworker.integration.artifact_io as io_conditioning_io
+from remoteworker import _native
 
 
 class io_FolderPathsFixture:
@@ -41,16 +42,6 @@ class ConditioningIoTests(unittest.TestCase):
         io_conditioning_io.folder_paths = self.original_folder_paths
         self.temporary_directory.cleanup()
 
-    def test_to_cpu_recursively_detaches_tensors(self) -> None:
-        source = torch.tensor([1.0], requires_grad=True)
-
-        result = io_conditioning_io._to_cpu({"nested": [source]})
-
-        tensor = result["nested"][0]
-        self.assertEqual("cpu", tensor.device.type)
-        self.assertFalse(tensor.requires_grad)
-        self.assertTrue(torch.equal(tensor, source.detach().cpu()))
-
     def test_input_files_are_listed_and_take_precedence_over_output(self) -> None:
         (self.paths.input / "b.cond").write_bytes(b"input")
         (self.paths.input / "a.COND").write_bytes(b"input")
@@ -76,7 +67,7 @@ class ConditioningIoTests(unittest.TestCase):
         self.assertTrue(torch.equal(loaded[0][0], original[0][0]))
         self.assertTrue(torch.equal(loaded[0][1]["pooled_output"], original[0][1]["pooled_output"]))
 
-    def test_remote_latent_uses_torch_serialization_for_non_contiguous_values(
+    def test_remote_latent_round_trips_non_contiguous_values_without_pickle(
         self,
     ) -> None:
         original = {"samples": torch.tensor([[1.0, 2.0]]).t()}
@@ -84,7 +75,7 @@ class ConditioningIoTests(unittest.TestCase):
         saved = io_conditioning_io.SaveRemoteLatent().save(original, "remote/latent")
 
         output_path = self.paths.output / "remote" / "latent_00001_.latent"
-        restored = torch.load(output_path, map_location="cpu", weights_only=False)
+        restored = _native.tensor_load_file(str(output_path))
         self.assertTrue(output_path.is_file())
         self.assertEqual(
             {

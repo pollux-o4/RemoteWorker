@@ -1,12 +1,6 @@
-"""Torch envelope adapter; validation and traversal owned by Rust."""
+"""Remote VAE envelope adapter over the tensor tree codec; validation owned by Rust."""
 
 from .. import _native
-from .._native import (
-    vae_cpu_value as cpu_value,
-)
-from .._native import (
-    vae_restore as restore,
-)
 from .._native import (
     vae_validate_latent as validate_latent,
 )
@@ -27,8 +21,6 @@ def loads(data):
 
 __all__ = [
     "MAX_BYTES",
-    "cpu_value",
-    "restore",
     "validate_latent",
     "validate_result",
     "dumps",

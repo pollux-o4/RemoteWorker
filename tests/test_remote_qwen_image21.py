@@ -5,8 +5,10 @@ import unittest
 from unittest.mock import patch
 
 import torch
+from peer_fixtures import release_capability
 
 import remoteworker.qwen.service as qwen
+from remoteworker import _native
 
 
 class FakeFrame:
@@ -33,18 +35,8 @@ class FakeApi:
             }
         if name == "VAELoader":
             return {"input": {"required": {"vae_name": [["qwen-vae.safetensors"]]}}}
-        if name == "VRAMCleanup":
-            return {
-                "input": {
-                    "required": {
-                        "offload_model": [],
-                        "offload_cache": [],
-                        "reset_execution_cache": [],
-                    },
-                    "optional": {"anything": ["*"]},
-                },
-                "output": ["*"],
-            }
+        if name == "RemoteModelRelease":
+            return release_capability()
         raise AssertionError(name)
 
     def clip_loader_options(self):
@@ -142,6 +134,7 @@ class RemoteQwenImage21Tests(unittest.TestCase):
             negative_vision=False,
             image_refs=["remote-conditioning/request-1/image-0001.png [temp]"],
             request_id="request-1",
+            peer_memory_policy="release_after_result",
         )
         self.assertEqual(qwen.QWEN_WORKER, workflow["encode"]["class_type"])
         self.assertFalse(workflow["encode"]["inputs"]["negative_vision"])
@@ -188,7 +181,7 @@ class RemoteQwenImage21Tests(unittest.TestCase):
             {"samples": torch.zeros([1, 64, 2, 2])},
         ):
             stream = io.BytesIO()
-            torch.save(value, stream)
+            stream.write(_native.tensor_dumps(value))
             streams.append(stream.getvalue())
         node = qwen.RemoteQwenImage21Service()
         with (
@@ -232,6 +225,11 @@ class RemoteQwenImage21Tests(unittest.TestCase):
             [output.io_type for output in schema.outputs],
         )
         images = next(item for item in schema.inputs if item.id == "images")
+        for name, default in (("peer_memory_policy", qwen.DEFAULT_PEER_MEMORY_POLICY), ("cache_policy", qwen.DEFAULT_CACHE_POLICY)):
+            field = next(item for item in schema.inputs if item.id == name)
+            self.assertTrue(field.optional)
+            self.assertEqual(default, field.default)
+        self.assertEqual(["peer_memory_policy", "cache_policy", "images"], [item.id for item in schema.inputs[-3:]])
         self.assertEqual([f"image_{index}" for index in range(1, 17)], images.template.names)
         self.assertEqual(0, images.template.min)
         self.assertEqual(
@@ -248,7 +246,7 @@ class RemoteQwenImage21Tests(unittest.TestCase):
             {"samples": torch.zeros([1, 64, 2, 2])},
         ):
             stream = io.BytesIO()
-            torch.save(value, stream)
+            stream.write(_native.tensor_dumps(value))
             streams.append(stream.getvalue())
         with (
             patch.object(qwen, "HttpComfyApi", return_value=object()),

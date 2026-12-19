@@ -64,6 +64,115 @@ class PipelineSlots(unittest.TestCase):
             self.assertEqual(slots.status()["local_prompt_id"], "A")
         self.assertEqual(restored, [("A", "saved")])
 
+    def test_cpu_tail_finishes_at_checkpoint_before_sampling_continues(self):
+        self.check_cpu_handoff()
+
+    def test_cpu_tail_restore_failure_wakes_parked_sampler(self):
+        self.check_cpu_handoff(restore_failure=True)
+
+    def test_cancelled_cpu_tail_wakes_parked_sampler(self):
+        self.check_cpu_handoff(cancel=True)
+
+    def check_cpu_handoff(self, *, restore_failure=False, cancel=False):
+        state = {"prompt": None}
+        ready, remote, sampling, finished = (threading.Event() for _ in range(4))
+        failures, captures, order = [], [], []
+
+        def restore(job, saved):
+            if job.prompt_id == "A" and restore_failure:
+                raise ValueError("restore failed")
+            state.update(saved)
+
+        slots = Slots(lambda job: dict(state), restore, capture_yield=lambda job: captures.append(job.prompt_id) or dict(state))
+        original = slots.state
+
+        class ReadySignal:
+            def __getattr__(self, key):
+                return getattr(original, key)
+
+            def completed(self, job):
+                original.completed(job)
+                ready.set()
+
+        slots.state = ReadySignal()
+
+        def first():
+            try:
+                with slots.lock, slots.job("A", None) as job:
+                    state["prompt"] = "A"
+                    job.cpu_tail = True
+
+                    def decode():
+                        remote.set()
+                        self.assertTrue(sampling.wait(2))
+                        return "image"
+
+                    slots.remote(decode)
+                    self.assertEqual(state["prompt"], "A")
+                    self.assertEqual(slots.ready, 1, "parked sampler must prevent new admission")
+                    if cancel:
+                        job.cancel.set()
+                    order.append("A cancelled" if job.cancel.is_set() else "A saved")
+            except BaseException as error:
+                failures.append(error)
+            finally:
+                finished.set()
+
+        def second():
+            try:
+                self.assertTrue(remote.wait(2))
+                with slots.lock, slots.job("B", None):
+                    state["prompt"] = "B"
+                    sampling.set()
+                    self.assertTrue(ready.wait(2))
+                    self.assertTrue(slots.checkpoint(lambda: order.append("sync")))
+                    self.assertEqual(state["prompt"], "B")
+                    self.assertTrue(finished.wait(2))
+                    self.assertEqual(slots.active, "B")
+                    order.append("B sampled")
+            except BaseException as error:
+                failures.append(error)
+
+        threads = [threading.Thread(target=first), threading.Thread(target=second)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(3)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual(captures, ["B"])
+        self.assertEqual(order[0], "sync")
+        self.assertEqual(order[-1], "B sampled")
+        self.assertEqual([str(error) for error in failures], ["restore failed"] if restore_failure else [])
+        self.assertEqual(slots.ready, 0)
+        self.assertEqual(slots.status()["jobs"], [])
+
+    def test_checkpoint_skips_unsafe_tail_and_preserves_slot_on_handoff_failure(self):
+        slots = Slots(lambda job: {}, lambda job, saved: None)
+        with slots.lock, slots.job("B", None) as job:
+            from remoteworker._native import Job
+
+            target = Job("A", None)
+            slots.state.suspend(job)
+            slots.state.start(target)
+            slots.state.suspend(target)
+            slots.state.completed(target)
+            slots.state.completed(job)
+            slots.state.reenter(job)
+            slots.state.resume(job)
+            self.assertFalse(slots.checkpoint(lambda: self.fail("unsafe tail synchronized")))
+            target.cpu_tail = True
+            with self.assertRaisesRegex(ValueError, "sync failed"):
+                slots.checkpoint(lambda: (_ for _ in ()).throw(ValueError("sync failed")))
+            self.assertEqual(slots.active, "B")
+            self.assertTrue(slots.lock.locked())
+            target.finished.wait = lambda: (_ for _ in ()).throw(ValueError("wait failed"))
+            with self.assertRaisesRegex(ValueError, "wait failed"):
+                slots.checkpoint(lambda: None)
+            self.assertEqual(slots.active, "B")
+            self.assertEqual(slots.ready, 1, "failed wait must retain the target ready reservation")
+            self.assertTrue(slots.lock.locked())
+            slots.state.finish(target)
+
 
 class ModelReuseTests(unittest.TestCase):
     def test_same_signature_reuses_model_but_different_lora_signature_misses(self):

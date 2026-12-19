@@ -475,6 +475,48 @@ assert.equal(select('', ['first']), '');
             assert.equal(button.options.serialize, false);
         """)
 
+    def test_openai_server_turns_profile_field_into_model_choice(self):
+        run_web("""
+            import assert from "node:assert/strict";
+            import { applyPromptProfiles } from "./custom/web/remote_profiles.js";
+            const description = { name: "프로필 상세", options: {} };
+            const profile = { name: "profile_id", value: "krea2-vl-4b-int8", options: {} };
+            const image = { name: "image_0", link: 7 };
+            const node = { size: [220, 300], inputs: [image], widgets: [profile, { name: "server_url", value: "https://llm.example" }],
+                _remotePromptDescriptionButton: description, removeInput(i) { this.inputs.splice(i, 1); }, addInput() {} };
+            // Given 주소가 OpenAI 호환 서버로 판별됐다 When 목록을 적용하면
+            const count = applyPromptProfiles(node, { kind: "openai", profiles: [
+                { id: "deepseek-v4.1-flash", description: "coral 모델", accepted_media: [] }, { id: "" }] });
+            // Then 칸 이름은 모델, 다른 서버의 프로필 값은 첫 모델로, 관리 항목과 상세 버튼은 숨는다
+            assert.equal(count, 1);
+            assert.equal(profile.label, "모델");
+            assert.equal(profile.value, "deepseek-v4.1-flash");
+            assert.deepEqual(profile.options.values, ["deepseek-v4.1-flash"]);
+            assert.equal(description.hidden, true);
+            // 이어진 이미지 선은 끊지 않는다
+            assert.deepEqual(node.inputs, [image]);
+        """)
+
+    def test_openai_model_choice_survives_reload_and_missing_provider_prefix(self):
+        run_web("""
+            import assert from "node:assert/strict";
+            import { applyPromptProfiles } from "./custom/web/remote_profiles.js";
+            const payload = { kind: "openai", profiles: [{ id: "coral/a" }, { id: "coral/flash-value" }] };
+            const make = (value, properties) => ({ size: [340, 300], inputs: [], properties,
+                widgets: [{ name: "profile_id", value, options: {} }, { name: "system_prompt", value: "", options: {} }] });
+            // Given 접두 없이 저장된 모델 이름 Then 같은 모델로 잇는다
+            const bare = make("flash-value", {});
+            applyPromptProfiles(bare, payload);
+            assert.equal(bare.widgets[0].value, "coral/flash-value");
+            assert.equal(bare.properties.prompt_server_kind, "openai");
+            assert.equal(bare.widgets[1].hidden, false);
+            // Given 이 서버에서 골랐지만 지금 목록에 없는 모델 Then 바꾸지 않고 선택지 맨 앞에 둔다
+            const gone = make("coral/retired", { prompt_server_kind: "openai" });
+            applyPromptProfiles(gone, payload);
+            assert.equal(gone.widgets[0].value, "coral/retired");
+            assert.deepEqual(gone.widgets[0].options.values, ["coral/retired", "coral/a", "coral/flash-value"]);
+        """)
+
     def test_switching_profiles_preserves_each_undiscovered_model_without_duplicates(
         self,
     ):

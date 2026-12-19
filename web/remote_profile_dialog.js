@@ -1,3 +1,4 @@
+import { widgetNamed } from "./remote_widgets.js";
 import { remoteRequestConfig, remoteServerRevision, fetchJson, normalizeRemoteOptions } from "./remote_choices.js";
 
 export async function managePromptProfile(config, payload) {
@@ -85,7 +86,7 @@ export async function openPromptProfileManager(node, adapter, options = {}) {
     let sequence = 0;
     let mode = "view";
     let pending = null;
-    let activeKey = node.widgets?.find((widget) => widget.name === "profile_id")?.value || "";
+    let activeKey = widgetNamed(node, "profile_id")?.value || "";
     let drafts = new Map();
     const sessions = node._remotePromptProfileDrafts instanceof Map ? node._remotePromptProfileDrafts : new Map();
     node._remotePromptProfileDrafts = sessions;
@@ -203,7 +204,7 @@ export async function openPromptProfileManager(node, adapter, options = {}) {
         return values;
     };
     const selected = () => profiles.find((profile) => profile.id === activeKey);
-    const serverMatches = () => config && remoteServerRevision(node) === serverRevision && node.widgets?.find((widget) => widget.name === "server_url")?.value === config.server_url;
+    const serverMatches = () => config && remoteServerRevision(node) === serverRevision && widgetNamed(node, "server_url")?.value === config.server_url;
     const notify = (text, error = null) => {
         status.textContent = text;
         status.hidden = !text;
@@ -268,7 +269,7 @@ export async function openPromptProfileManager(node, adapter, options = {}) {
     const applyConfirmed = (payload) => {
         if (!serverMatches()) { markStale(); return false; }
         const fresh = fullProfiles(payload);
-        const widget = node.widgets?.find((item) => item.name === "profile_id");
+        const widget = widgetNamed(node, "profile_id");
         const target = pending.action === "delete" ? pending.profile_id : pending.profile.id;
         adapter.apply(node, payload);
         if (widget && pending.action !== "delete" && fresh.some((profile) => profile.id === target)) widget.value = target;

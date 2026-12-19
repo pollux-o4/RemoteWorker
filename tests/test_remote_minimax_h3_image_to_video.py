@@ -4,6 +4,8 @@ import math
 import unittest
 from unittest.mock import patch
 
+from peer_fixtures import release_capability
+
 import remoteworker.minimax.image_to_video as remote_i2v
 
 
@@ -31,6 +33,7 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
             ["release_after_result", "keep"],
             schema["optional"]["peer_memory_policy"][0],
         )
+        self.assertEqual("keep", schema["optional"]["peer_memory_policy"][1]["default"])
         self.assertEqual(
             ["reuse_same_inputs", "always_refresh"],
             schema["optional"]["cache_policy"][0],
@@ -88,6 +91,7 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
             first_frame="remote/request/first.png [temp]",
             last_frame="remote/request/last.png [temp]",
             request_id="request-1",
+            peer_memory_policy="release_after_result",
         )
         inputs = workflow["encode"]["inputs"]
         self.assertEqual("MiniMaxH3ImageToVideo", workflow["encode"]["class_type"])
@@ -97,9 +101,11 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
         self.assertEqual("conditioning", remote_i2v.CONDITIONING_ARTIFACT.ui_field)
         self.assertEqual("SaveRemoteLatent", workflow["save_latent"]["class_type"])
         self.assertEqual(["save", 0], workflow["save_latent"]["inputs"]["dependency"])
-        self.assertEqual("VRAMCleanup", workflow["cleanup"]["class_type"])
+        self.assertEqual("RemoteModelRelease", workflow["cleanup"]["class_type"])
         self.assertEqual(["save_latent", 0], workflow["cleanup"]["inputs"]["anything"])
-        self.assertFalse(workflow["cleanup"]["inputs"]["reset_execution_cache"])
+        self.assertEqual(["clip", 0], workflow["cleanup"]["inputs"]["clip"])
+        self.assertEqual(["vae", 0], workflow["cleanup"]["inputs"]["vae"])
+        self.assertNotIn("reset_execution_cache", workflow["cleanup"]["inputs"])
 
     def test_keep_policy_does_not_add_cleanup_or_dependency_edge(self) -> None:
         workflow = remote_i2v.build_workflow(
@@ -126,18 +132,8 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
 
             def require_node(self, name):
                 self.events.append(("capability", name))
-                if name == "VRAMCleanup":
-                    return {
-                        "input": {
-                            "required": {
-                                "offload_model": [],
-                                "offload_cache": [],
-                                "reset_execution_cache": [],
-                            },
-                            "optional": {"anything": ["*"]},
-                        },
-                        "output": ["*"],
-                    }
+                if name == "RemoteModelRelease":
+                    return release_capability()
                 if name == "VAELoader":
                     return {"input": {"required": {"vae_name": [["video.vae"]]}}}
                 return {"output": ["CONDITIONING", "LATENT"]}
@@ -199,7 +195,7 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
             result,
         )
         self.assertEqual(("capability", "MiniMaxH3ImageToVideo"), api.events[0])
-        self.assertEqual(("capability", "VRAMCleanup"), api.events[1])
+        self.assertNotIn(("capability", "RemoteModelRelease"), api.events)
         self.assertEqual(
             [("file", "first_frame.png", "image/png")],
             [event for event in api.events if event[0] == "file"],
@@ -364,7 +360,7 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
 
             def require_node(self, name):
                 self.events.append(("capability", name))
-                if name == "VRAMCleanup":
+                if name == "RemoteModelRelease":
                     return {"input": {"required": {}, "optional": {}}, "output": ["*"]}
                 return {"output": ["CONDITIONING", "LATENT"]}
 
@@ -373,7 +369,7 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
                 raise AssertionError("must fail before upload")
 
         api = FakeApi()
-        with self.assertRaisesRegex(RuntimeError, "VRAMCleanup"):
+        with self.assertRaisesRegex(RuntimeError, "RemoteModelRelease"):
             remote_i2v.execute(
                 clip=remote_i2v.ClipSelection("minimax.safetensors", "minimax", "default"),
                 vae_name="video.vae",
@@ -386,10 +382,11 @@ class MiniMaxImageToVideoContractTests(unittest.TestCase):
                 request_id="request-1",
                 api=api,
                 deserialize=lambda cond, latent: (cond, latent),
+                peer_memory_policy="release_after_result",
             )
 
         self.assertEqual(
-            [("capability", "MiniMaxH3ImageToVideo"), ("capability", "VRAMCleanup")],
+            [("capability", "MiniMaxH3ImageToVideo"), ("capability", "RemoteModelRelease")],
             api.events,
         )
 

@@ -18,6 +18,7 @@ fn validate_defaults_native(payload: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         "minimax_video_vae",
         "minimax_audio_vae",
         "prompt_profile",
+        "api_key",
     ];
     let map = v
         .as_object()

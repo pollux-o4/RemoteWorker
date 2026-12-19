@@ -6,7 +6,7 @@ mod vae;
 mod validation;
 
 use pyo3::{prelude::*, types::PyModule};
-use validation::{clean_model_name_native, invalid, minimax_policy_native};
+use validation::{clean_model_name_native, invalid};
 pub(crate) use validation::{
     qwen_resize_native, qwen_worker_inputs_native, validate_prompt_media_native,
 };

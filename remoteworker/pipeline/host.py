@@ -16,7 +16,7 @@ from .slots import Slots
 class ComfyHost:
     def __init__(self, entry):
         self.entry = entry
-        self.slots = Slots(self.capture, self.restore)
+        self.slots = Slots(self.capture, self.restore, capture_yield=self.capture_yield)
         self.reuse = ModelReuse()
         self.server = None
         self.executors = []
@@ -38,7 +38,10 @@ class ComfyHost:
 
         return _native.host_share_models(self, executor, _contains_self_unequal)
 
-    def capture(self, job):
+    def capture_yield(self, job):
+        return self.capture(job, release_models=False)
+
+    def capture(self, job, *, release_models=True):
         self.share_models(job.executor)
         import comfy.memory_management as memory
         import comfy_execution.progress as progress
@@ -67,7 +70,8 @@ class ComfyHost:
             ),
             "models": dict(job.executor.prompt_model_tracker.models),
         }
-        job.executor.prompt_model_tracker.end()
+        if release_models:
+            job.executor.prompt_model_tracker.end()
         memory.set_ram_cache_release_state(None, 0)
         return saved
 
@@ -108,7 +112,9 @@ class ComfyHost:
         import comfy.model_management as models
         from execution import CacheType, PromptExecutor
 
-        return _native.host_executor(self, PromptExecutor, CacheType, models.total_ram)
+        executor = _native.host_executor(self, PromptExecutor, CacheType, models.total_ram)
+        executor._remoteworker_host = self
+        return executor
 
     def cancel(self, prompt_id):
         with self.queue.mutex, self.slots.guard:
@@ -122,6 +128,9 @@ class ComfyHost:
         from comfy_execution.utils import get_executing_context
 
         from .previews import Previews
+        from .yield_points import YieldPoints
+
+        self.yield_points = YieldPoints(self.slots, self.entry)
 
         self.previews = Previews(
             self.entry.nodes.PreviewImage,
@@ -129,6 +138,7 @@ class ComfyHost:
             self.server.send_sync,
             lambda: getattr(self.slots.thread, "job", None),
             get_executing_context,
+            tails=self.yield_points,
         )
         self.previews.install()
         self.queue.interrupt_if_running = self.cancel
@@ -181,6 +191,7 @@ class ComfyHost:
 
     def run(self, queue, server, asset_manager):
         self.queue, self.server, self.assets = queue, server, asset_manager
+        self.yield_points.install()
         with self._thread_guard:
             atexit.register(self.shutdown)
             self._threads.append(threading.current_thread())

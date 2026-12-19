@@ -367,9 +367,11 @@ class PromptEnhancerRouteTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         routes = profile_load_routes()
 
+        keys = []
+
         class FakeApi:
-            def __init__(self, _url, _timeout):
-                pass
+            def __init__(self, _url, _timeout, api_key=""):
+                keys.append(api_key)
 
             def list_prompt_enhancer_profiles(self):
                 return [
@@ -383,16 +385,67 @@ class PromptEnhancerRouteTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ]
 
-        handler = routes.create_profile_options_proxy_handler(FakeApi, profile_FakeResponse)
+        handler = routes.create_profile_options_proxy_handler(FakeApi, profile_FakeResponse, lambda *_: None)
         response = await handler(profile_FakeRequest("POST", {"server_url": "http://127.0.0.1:8188", "timeout_seconds": 5}))
         self.assertEqual(200, response.status)
+        self.assertEqual("remoteworker", response.payload["kind"])
         self.assertEqual("Fast profile.", response.payload["profiles"][0]["description"])
+        # Given 노드에 외부 피어 키가 있으면 When 목록을 조회할 때 Then 피어 클라이언트로 키가 전달된다
+        keyed = {"server_url": "https://peer.example", "timeout_seconds": 5, "api_key": "k"}
+        self.assertEqual(200, (await handler(profile_FakeRequest("POST", keyed))).status)
+        self.assertEqual(["", "k"], keys)
+
+    async def test_openai_compatible_server_lists_models_as_choices(self) -> None:
+        routes = profile_load_routes()
+
+        class NoPeer:
+            def __init__(self, *_args):
+                raise AssertionError("OpenAI 호환 서버면 RemoteWorker 프로필을 묻지 않는다")
+
+        seen = []
+
+        def lister(url, key, _timeout):
+            seen.append((url, key))
+            return "https://llm.example/v1", [{"id": "deepseek-v4.1-flash", "owned_by": "coral"}, {"id": "m2"}, {"id": "bad id"}, {"id": "m2"}]
+
+        handler = routes.create_profile_options_proxy_handler(NoPeer, profile_FakeResponse, lister)
+        # Given 주소가 OpenAI 호환 서버다 When 목록을 조회하면
+        response = await handler(profile_FakeRequest("POST", {"server_url": "https://llm.example", "timeout_seconds": 5, "api_key": "k"}))
+        # Then 이름 규칙에 맞는 모델만 한 번씩 선택지가 되고, 미디어 참조는 받지 않는다
+        self.assertEqual(200, response.status)
+        self.assertEqual("openai", response.payload["kind"])
+        self.assertEqual(
+            [
+                {"id": "deepseek-v4.1-flash", "description": "coral 모델", "accepted_media": []},
+                {"id": "m2", "description": "OpenAI 호환 모델", "accepted_media": []},
+            ],
+            response.payload["profiles"],
+        )
+        self.assertEqual([("https://llm.example", "k")], seen)
+
+    async def test_unknown_server_explains_what_address_to_enter(self) -> None:
+        routes = profile_load_routes()
+        from remoteworker.core.transport import RemoteHttpError
+
+        class NotFound:
+            def __init__(self, *_args):
+                pass
+
+            def list_prompt_enhancer_profiles(self):
+                raise RemoteHttpError(404, '{"detail":"Not Found"}')
+
+        handler = routes.create_profile_options_proxy_handler(NotFound, profile_FakeResponse, lambda *_: None)
+        # Given 어느 규격에도 응답하지 않는 주소 When 조회하면 Then HTTP 원문 대신 고칠 방법을 알린다
+        response = await handler(profile_FakeRequest("POST", {"server_url": "https://x.example", "timeout_seconds": 5}))
+        self.assertEqual(502, response.status)
+        self.assertIn("프롬프트 개선 서버를 찾지 못함", response.payload["error"]["message"])
+        self.assertNotIn("HTTP 404", response.payload["error"]["message"])
 
     async def test_same_origin_manager_forwards_only_a_valid_upsert(self) -> None:
         routes = profile_load_routes()
 
         class FakeApi:
-            def __init__(self, _url, _timeout):
+            def __init__(self, _url, _timeout, _api_key=""):
                 pass
 
             def upsert_prompt_enhancer_profile(self, profile):

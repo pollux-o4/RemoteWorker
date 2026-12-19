@@ -440,11 +440,12 @@
     }
   },
   "RemotePromptEnhancer": {
-    "display_name": "원격 프롬프트",
-    "description": "선택한 프로필로 프롬프트 생성",
+    "display_name": "프롬프트 개선",
+    "description": "서버 주소로 종류를 알아서 판별해 프롬프트를 다듬음 · OpenAI 호환 서버는 모델, RemoteWorker 서버는 프로필 선택",
     "inputs": {
       "server_url": {
-        "name": "서버"
+        "name": "서버 주소",
+        "tooltip": "OpenAI 호환 서버(예: https://api.openai.com) 또는 RemoteWorker ComfyUI 주소"
       },
       "timeout_seconds": {
         "name": "제한(초)"
@@ -453,7 +454,16 @@
         "name": "프롬프트"
       },
       "profile_id": {
-        "name": "프로필"
+        "name": "모델·프로필",
+        "tooltip": "서버 종류에 따라 모델(OpenAI 호환) 또는 프로필(RemoteWorker)"
+      },
+      "api_key": {
+        "name": "API 키",
+        "tooltip": "비우면 설정 파일(defaults.json)의 키 사용 · 워크플로에 키를 남기지 않으려면 비워 두세요"
+      },
+      "system_prompt": {
+        "name": "지시문",
+        "tooltip": "OpenAI 호환 서버에 보낼 지시문 · 비우면 기본 지시문"
       }
     }
   },
@@ -507,5 +517,9 @@
         "name": "Negative 이미지"
       }
     }
+  },
+  "OpenAIPromptEnhancer": {
+    "display_name": "프롬프트 개선 (OpenAI 호환)",
+    "description": "OpenAI 호환 채팅 API(주소+API 키+모델)로 프롬프트를 다듬습니다."
   }
 }

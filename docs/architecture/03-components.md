@@ -10,11 +10,14 @@ flowchart TB
         Profiles["Profiles · 스키마·조회·변경 규칙"]
         Execution["Execution · 큐 계획·상태 전이·취소·gate"]
         Cache["Cache · byte LRU·일회 handoff·weak 모델 참조"]
+        Lifecycle["Model lifecycle · 재사용·메모리 기준·선택 해제"]
         VAE["VAE · 전송·웜업·공유 발행·완료 확인·결합"]
         Encoders --> Boundary
         Encoders --> Cache
         Execution --> Cache
         VAE --> Boundary
+        Encoders --> Lifecycle
+        VAE --> Lifecycle
         Encoders --> Profiles
     end
     UI -->|동일 origin| Adapter
@@ -30,8 +33,9 @@ flowchart TB
 - 검증된 ID·정책·미디어 종류·슬롯 단계의 Rust 타입 소유 · 외부 입력의 런타임 검증 후 구성
 - Python 예외의 FFI 전달 · 실패 시 해당 prompt 취소 · 업로드 성공분의 요청별 정리
 - 공유 파일 원자 발행·검증: [shared-video](../contracts/shared-video.md)
-- Rust 공개 FFI 등록은 `encoder_policy`·`encoder_runtime`·`execution`의 facade가 소유. 내부는 입력 정책·peer IO, 모델별 실행, gate·슬롯·해석·handoff·재사용으로 분리.
+- Rust 공개 FFI 등록은 각 책임 모듈의 facade 소유. 내부는 입력 정책·peer IO, 모델별 실행, 모델 수명, gate·슬롯·해석·handoff·재사용으로 분리.
 - native 바이너리 필수
+- 모델 수명: `model_lifecycle`의 기본값·해제 계획 · Python adapter의 대상 모델 해제 · ComfyUI 메모리 압력 퇴거 재사용
 - 이벤트 adapter: 원래 Comfy 전송 선행·문자열 상태의 native 관찰·binary 미리보기 분리 · [C4](04-code.md#준비파이프라인)
 - 프로세스 종료 수명주기: [pipeline](../contracts/pipeline.md) · [native-runtime](../contracts/native-runtime.md)
 

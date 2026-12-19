@@ -154,6 +154,29 @@ def _load_vae(name):
     return VAELoader().load_vae(name)[0]
 
 
+def _vae_loader(options, vae=None, audio_vae=None):
+    if vae is None and audio_vae is None:
+        # shortcut: 구형 수동 worker 그래프는 VAE 소켓이 없어 직접 로드, 해당 그래프 이전 시 제거 검토
+        return _load_vae
+
+    injected = {}
+    for name, model in ((options["vae_name"], vae), (options.get("audio_vae_name", ""), audio_vae)):
+        if model is None:
+            continue
+        if not name:
+            raise ValueError("Shared VAE worker received a model object without a model name")
+        if name in injected and injected[name] is not model:
+            raise ValueError(f"Shared VAE worker received different objects for model name {name!r}")
+        injected[name] = model
+
+    def load(name):
+        if name in injected:
+            return injected[name]
+        raise ValueError(f"Shared VAE worker did not receive the model object for {name!r}")
+
+    return load
+
+
 def _encode_wav(audio, waveform, path):
     import av
 
@@ -186,8 +209,16 @@ def _encode_mp4(frames, audio, path, options):
     )
 
 
-def encode_video(samples, path, options):
-    return _native.vae_encode_video(samples, path, options, _load_vae, decode, _encode_wav, _encode_mp4)
+def encode_video(samples, path, options, vae=None, audio_vae=None):
+    return _native.vae_encode_video(
+        samples,
+        path,
+        options,
+        _vae_loader(options, vae, audio_vae),
+        decode,
+        _encode_wav,
+        _encode_mp4,
+    )
 
 
 class SharedVAEVideoWorker:
@@ -206,17 +237,28 @@ class SharedVAEVideoWorker:
                 **video_fields(),
                 "audio_vae_name": ("STRING", {"default": ""}),
             },
-            "optional": {"kind": (["image", "audio"],)},
+            "optional": {
+                "kind": (["image", "audio"],),
+                "vae": ("VAE",),
+                "audio_vae": ("VAE",),
+            },
         }
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
         return float("nan")
 
-    def run(self, request_id, **options):
+    def run(self, request_id, vae=None, audio_vae=None, **options):
         from .shared_store import publish
 
-        receipt = publish(request_id, video_options(**options), encode_video)
+        settings = video_options(**options)
+
+        def encoder(samples, path, encode_settings):
+            if vae is None and audio_vae is None:
+                return encode_video(samples, path, encode_settings)
+            return encode_video(samples, path, encode_settings, vae, audio_vae)
+
+        receipt = publish(request_id, settings, encoder)
         return {"ui": {"shared_video": [receipt]}, "result": (receipt["path"],)}
 
 

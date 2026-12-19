@@ -165,50 +165,6 @@ fn parse_vae_loader_options(info: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         &json!({"vae_name":choices(values,"VAELoader","vae_name")?}),
     )
 }
-#[pyfunction]
-fn build_release_cleanup_node(anything: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-    to_python(
-        anything.py(),
-        &json!({"class_type":"VRAMCleanup","inputs":{"anything":from_python(anything)?,"offload_model":true,"offload_cache":true,"reset_execution_cache":false}}),
-    )
-}
-#[pyfunction]
-pub(crate) fn validate_cleanup_capability(info: &Bound<'_, PyAny>) -> PyResult<()> {
-    let value = from_python(info)?;
-    let inputs = value
-        .get("input")
-        .and_then(Value::as_object)
-        .ok_or_else(|| {
-            PyRuntimeError::new_err(
-                "Remote Conditioning release_after_result requires a valid VRAMCleanup capability",
-            )
-        })?;
-    let required = inputs.get("required").ok_or_else(|| {
-        PyRuntimeError::new_err(
-            "Remote Conditioning release_after_result requires a valid VRAMCleanup capability",
-        )
-    })?;
-    let optional = inputs.get("optional").ok_or_else(|| {
-        PyRuntimeError::new_err(
-            "Remote Conditioning release_after_result requires a valid VRAMCleanup capability",
-        )
-    })?;
-    let (Some(required), Some(optional)) = (required.as_object(), optional.as_object()) else {
-        return Err(PyRuntimeError::new_err(
-            "Remote Conditioning VRAMCleanup capability has malformed inputs",
-        ));
-    };
-    if !optional.contains_key("anything")
-        || ["offload_model", "offload_cache"]
-            .iter()
-            .any(|k| !required.contains_key(*k) && !optional.contains_key(*k))
-    {
-        return Err(PyRuntimeError::new_err(
-            "Remote Conditioning release_after_result requires VRAMCleanup inputs offload_model, offload_cache, and optional anything",
-        ));
-    }
-    Ok(())
-}
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(is_valid_request_id, m)?)?;
     m.add_function(wrap_pyfunction!(validate_server_url, m)?)?;
@@ -217,8 +173,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(resolve_peer_model_name, m)?)?;
     m.add_function(wrap_pyfunction!(parse_clip_loader_options, m)?)?;
     m.add_function(wrap_pyfunction!(parse_vae_loader_options, m)?)?;
-    m.add_function(wrap_pyfunction!(build_release_cleanup_node, m)?)?;
-    m.add_function(wrap_pyfunction!(validate_cleanup_capability, m)?)?;
     Ok(())
 }
 #[cfg(test)]

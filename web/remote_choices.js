@@ -183,6 +183,7 @@ export async function refreshRemoteChoiceOptions(node, button, config) {
     const setLabel = config.setLabel || ((label) => { button.name = label; });
     const serverWidget = node.widgets?.find((widget) => widget.name === "server_url");
     const timeoutWidget = node.widgets?.find((widget) => widget.name === "timeout_seconds");
+    const apiKeyWidget = node.widgets?.find((widget) => widget.name === "api_key");
     if (!serverWidget || !timeoutWidget) {
         setLabel(config.missingSettingsLabel);
         return;
@@ -202,7 +203,12 @@ export async function refreshRemoteChoiceOptions(node, button, config) {
         const response = await api.fetchApi(config.path, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ server_url: request.server, timeout_seconds: Math.min(30, Math.max(5, Number(timeoutWidget.value) || 5)) }),
+            body: JSON.stringify({
+                server_url: request.server,
+                timeout_seconds: Math.min(30, Math.max(5, Number(timeoutWidget.value) || 5)),
+                // 비어 있으면 서버가 로컬 설정의 키를 쓴다.
+                ...(typeof apiKeyWidget?.value === "string" && apiKeyWidget.value ? { api_key: apiKeyWidget.value } : {}),
+            }),
         });
         if (!response.ok) throw new Error(await readError(response));
         const payload = await response.json();
@@ -228,7 +234,7 @@ export async function refreshRemoteChoiceOptions(node, button, config) {
         const label = config.failureLabel(detail);
         setLabel(label);
         if (config.notify !== false) app.extensionManager?.toast?.add({ severity: "error", summary: label,
-            detail: `${detail.slice(0, 180)} 서버 주소 확인 후 재시도하세요. 기존 선택 유지.`, life: 7000 });
+            detail: `${detail.slice(0, 180)} ${config.failureHint ?? "서버 주소 확인 후 재시도하세요."} 기존 선택 유지.`.replace(/\s+/g, " "), life: 7000 });
         console.warn(config.warningPrefix, error);
     } finally {
         if (button._remoteChoiceRequest === request) {

@@ -12,6 +12,7 @@ from .._native import (
 from .._native import (
     vae_video_options as video_options,
 )
+from ..core.protocol import DEFAULT_PEER_MEMORY_POLICY, PEER_MEMORY_POLICIES
 from ..defaults import DEFAULT_SERVER_URL
 
 WARMUP_TYPE = "REMOTE_VAE_WARMUP"
@@ -51,8 +52,9 @@ def connection_inputs():
 
 def memory_input():
     return (
-        ["release_after_result", "keep"],
+        list(PEER_MEMORY_POLICIES),
         {
+            "default": DEFAULT_PEER_MEMORY_POLICY,
             "advanced": True,
             "tooltip": "Release peer models after saving the result, or retain them for the next decode.",
         },
@@ -118,13 +120,12 @@ def decode_inputs(kind):
             },
         ),
         **connection_inputs(),
-        "memory_policy": memory_input(),
     }
-    if kind == "image":
-        required.update(decode_fields())
     return {
         "required": required,
         "optional": {
+            "memory_policy": memory_input(),
+            **(decode_fields() if kind == "image" else {}),
             "warmup": (
                 WARMUP_TYPE,
                 {"forceInput": True, "tooltip": "Optional manual warmup ticket."},
@@ -184,9 +185,9 @@ def video_inputs():
         "required": {
             **connection_inputs(),
             **video_fields(),
-            "memory_policy": memory_input(),
         },
         "optional": {
+            "memory_policy": memory_input(),
             "latent": (LATENT_TYPE,),
             "request_id": (
                 "STRING",

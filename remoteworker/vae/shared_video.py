@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .. import _native
+from ..core.protocol import DEFAULT_PEER_MEMORY_POLICY
 from ..defaults import DEFAULT_SERVER_URL
 from ..preparation.capabilities import Preparation
 from . import shared_store as store
@@ -90,7 +91,7 @@ class RemoteVAEVideo:
         tiled=False,
         server_url=DEFAULT_SERVER_URL,
         timeout_seconds=600,
-        memory_policy="release_after_result",
+        memory_policy=DEFAULT_PEER_MEMORY_POLICY,
         latent=None,
         request_id="",
         warmup=None,

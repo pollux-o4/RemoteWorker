@@ -6,10 +6,12 @@ mod encoder_policy;
 mod encoder_runtime;
 mod execution;
 mod graph;
+mod model_lifecycle;
 mod preparation;
 mod profiles;
 mod protocol;
 mod request;
+mod tensor_codec;
 mod vae;
 mod workflows;
 
@@ -34,6 +36,7 @@ fn to_python(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     protocol::register(m)?;
+    model_lifecycle::register(m)?;
     artifacts::register(m)?;
     cache::register(m)?;
     preparation::register(m)?;
@@ -46,6 +49,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     request::register(m)?;
     encoder_runtime::register(m)?;
     encoder_policy::register(m)?;
+    tensor_codec::register(m)?;
     m.add("ARCHITECTURE", "modular-monolith")?;
     Ok(())
 }

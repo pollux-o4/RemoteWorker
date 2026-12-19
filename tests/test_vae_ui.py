@@ -25,9 +25,41 @@ class VaeSchemaTests(unittest.TestCase):
             inputs = cls.INPUT_TYPES()
             self.assertEqual(schema.WARMUP_TYPE, inputs["optional"]["warmup"][0])
             self.assertTrue(inputs["required"]["timeout_seconds"][1]["advanced"])
-            self.assertTrue(inputs["required"]["memory_policy"][1]["advanced"])
-        self.assertTrue(service.RemoteVAEDecode.INPUT_TYPES()["required"]["tile_size"][1]["advanced"])
+            self.assertNotIn("memory_policy", inputs["required"])
+            self.assertEqual("keep", inputs["optional"]["memory_policy"][1]["default"])
+            self.assertTrue(inputs["optional"]["memory_policy"][1]["advanced"])
+        self.assertTrue(service.RemoteVAEDecode.INPUT_TYPES()["optional"]["tile_size"][1]["advanced"])
         self.assertNotIn("tile_size", service.RemoteVAEDecodeAudio.INPUT_TYPES()["required"])
+
+    def test_optional_policy_preserves_saved_workflow_widget_order(self):
+        inputs = service.RemoteVAEDecode.INPUT_TYPES()
+        self.assertEqual(
+            [
+                "samples",
+                "vae_name",
+                "server_url",
+                "timeout_seconds",
+                "memory_policy",
+                "tiled",
+                "tile_size",
+                "overlap",
+                "temporal_size",
+                "temporal_overlap",
+                "warmup",
+                "output_mode",
+                "audio_vae_name",
+                "crf",
+                "fps",
+                "request_id",
+            ],
+            list(inputs["required"]) + list(inputs["optional"]),
+        )
+        inputs = shared_video.RemoteVAEVideo.INPUT_TYPES()
+        self.assertNotIn("memory_policy", inputs["required"])
+        self.assertEqual(
+            ["vae_name", "server_url", "timeout_seconds", "audio_vae_name", "crf", "fps", "tiled", "memory_policy", "latent", "request_id", "warmup"],
+            list(inputs["required"]) + list(inputs["optional"]),
+        )
 
     def test_internal_workers_remain_executable_without_polluting_node_picker(self):
         self.assertTrue(all(cls.DEV_ONLY for cls in worker.NODE_CLASS_MAPPINGS.values()))

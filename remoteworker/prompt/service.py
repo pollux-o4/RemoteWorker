@@ -93,20 +93,26 @@ def execute(
     return encoder_execute_native("prompt", sys.modules[__name__], locals())
 
 
-class DynamicPromptMedia(dict[str, tuple[str]]):
-    """Declare autogrow image/video sockets; profile policy validates their use."""
+class DynamicPromptMedia(dict[str, tuple[Any, ...]]):
+    """Declare autogrow image/video sockets plus fixed optional inputs; profile policy validates media use."""
 
     def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and _DYNAMIC_MEDIA_NAME.fullmatch(key) is not None
+        return super().__contains__(key) or (isinstance(key, str) and _DYNAMIC_MEDIA_NAME.fullmatch(key) is not None)
 
-    def __getitem__(self, key: str) -> tuple[str]:
+    def __getitem__(self, key: str) -> tuple[Any, ...]:
+        if super().__contains__(key):
+            return super().__getitem__(key)
         if key not in self:
             raise KeyError(key)
         return ("IMAGE",)
 
 
 class RemotePromptEnhancer:
-    """Execute an peer-owned enhancement profile and emit plain text for any graph."""
+    """Enhance a prompt on whatever server the address points at, and emit plain text for any graph.
+
+    서버 종류는 주소로 판별한다: OpenAI 호환(/v1/models 응답)이면 profile_id가 모델 이름이고
+    /chat/completions로 보낸다. 아니면 RemoteWorker 피어의 프로필을 실행한다.
+    """
 
     @classmethod
     def INPUT_TYPES(cls) -> dict[str, dict[str, Any]]:
@@ -117,7 +123,12 @@ class RemotePromptEnhancer:
                 "server_url": ("STRING", {"default": DEFAULT_SERVER_URL}),
                 "timeout_seconds": ("INT", {"default": 180, "min": 5, "max": 1800}),
             },
-            "optional": DynamicPromptMedia(),
+            # 비우면 RemoteWorker 로컬 설정의 api_key를 쓴다(외부 피어 인증).
+            # system_prompt는 OpenAI 호환 서버에서만 쓴다(RemoteWorker는 프로필이 지시문을 가진다). 비우면 기본 지시문.
+            "optional": DynamicPromptMedia(
+                api_key=("STRING", {"default": ""}),
+                system_prompt=("STRING", {"multiline": True, "default": ""}),
+            ),
         }
 
     RETURN_TYPES = ("STRING",)
@@ -129,7 +140,13 @@ class RemotePromptEnhancer:
     def VALIDATE_INPUTS(cls, profile_id: Any, **_kwargs: Any) -> bool | str:
         from .._native import encoder_local_inputs_native
 
-        return encoder_local_inputs_native("prompt", locals())
+        verdict = encoder_local_inputs_native("prompt", locals())
+        # OpenAI 호환 모델 이름(점·슬래시·대문자 포함)은 프로필 id 규칙 밖이다. 어느 쪽인지는 실행 때 주소로 정한다.
+        from .openai_compat import is_model_id
+
+        if verdict is not True and is_model_id(profile_id):
+            return True
+        return verdict
 
     @classmethod
     def IS_CHANGED(cls, **_kwargs: Any) -> float:
@@ -141,13 +158,14 @@ class RemotePromptEnhancer:
         profile_id: str,
         server_url: str = DEFAULT_SERVER_URL,
         timeout_seconds: int = 180,
+        api_key: str = "",
+        system_prompt: str = "",
         **media: Any,
     ) -> tuple[str]:
-        import sys
+        from .servers import resolve_server
 
-        from .._native import encoder_run_native
-
-        return encoder_run_native("prompt", sys.modules[__name__], locals())
+        server = resolve_server(server_url, api_key, timeout_seconds)
+        return (server.enhance(prompt, profile_id, system_prompt, media),)
 
 
 class RemotePromptGenerate:
@@ -201,11 +219,15 @@ class RemotePromptGenerate:
         )
 
 
+from .openai_compat import OpenAIPromptEnhancer  # noqa: E402
+
 NODE_CLASS_MAPPINGS = {
     "RemotePromptEnhancer": RemotePromptEnhancer,
+    "OpenAIPromptEnhancer": OpenAIPromptEnhancer,
     "RemotePromptGenerate": RemotePromptGenerate,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "RemotePromptEnhancer": "Remote Prompt Enhancer",
+    "RemotePromptEnhancer": "Prompt Enhancer",
+    "OpenAIPromptEnhancer": "Prompt Enhancer (OpenAI-compatible)",
     "RemotePromptGenerate": "Remote Prompt Generate (internal)",
 }

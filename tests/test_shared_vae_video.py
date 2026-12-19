@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import torch
+from peer_fixtures import release_capability
 
 from remoteworker.vae import (
     codec,
@@ -27,6 +28,12 @@ class Peer:
     fail_history = False
 
     def require_node(self, name):
+        if name in {"SharedVAEVideoWorker", "SharedVAETensorWorker"}:
+            return {
+                "input": {"optional": {"vae": ["VAE"], "audio_vae": ["VAE"]}},
+            }
+        if name == "RemoteModelRelease":
+            return release_capability()
         return {"input": {"required": {"vae_name": [["video.vae", "audio.vae"]]}}}
 
     def _json(self, path, *, payload):
@@ -37,7 +44,12 @@ class Peer:
         return "peer-job"
 
     def wait_for_history(self, prompt_id):
-        result = worker.SharedVAEVideoWorker().run(**self.graph["save"]["inputs"])
+        worker_inputs = dict(self.graph["save"]["inputs"])
+        if worker_inputs.get("vae") == ["vae", 0]:
+            worker_inputs["vae"] = self.primary_vae
+        if worker_inputs.get("audio_vae") == ["audio_vae", 0]:
+            worker_inputs["audio_vae"] = self.audio_vae
+        result = worker.SharedVAEVideoWorker().run(**worker_inputs)
         if self.fail_history:
             raise TimeoutError("connection lost after video saved")
         return {
@@ -51,7 +63,7 @@ class Peer:
         self.cancelled = prompt_id
 
 
-def encode(samples, path, options):
+def encode(samples, path, options, vae=None, audio_vae=None):
     path.write_bytes(b"encoded-video")
     return {"frames": 5}
 
@@ -62,6 +74,8 @@ class SharedVideoTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, REMOTEWORKER_SHARED_VAE_DIR=directory))
         self.encoder = self.enterContext(patch.object(worker, "encode_video", side_effect=encode))
         self.peer = Peer()
+        self.peer.primary_vae = object()
+        self.peer.audio_vae = object()
         self.enterContext(patch.object(video, "peer_api", return_value=self.peer))
         self.samples = {
             "samples": torch.ones(1, 4, 2, 2),
@@ -74,12 +88,12 @@ class SharedVideoTests(unittest.TestCase):
     def latent_file(self):
         return store.request_path("temp", self.request_id, "latent.pt")
 
-    def run_caller(self):
+    def run_caller(self, memory_policy="keep"):
         result = video.RemoteVAEVideo().run(
             **self.options,
             latent=self.request_id,
             server_url="http://peer:8188",
-            memory_policy="keep",
+            memory_policy=memory_policy,
         )
         return Path(result["result"][0])
 
@@ -87,10 +101,48 @@ class SharedVideoTests(unittest.TestCase):
         unrelated = self.latent_file.with_name("keep.txt")
         unrelated.write_text("keep")
         path = self.run_caller()
+        self.assertEqual(["vae", 0], self.peer.graph["save"]["inputs"]["vae"])
+        self.assertNotIn("audio_vae", self.peer.graph)
         self.assertTrue(path.is_file() and unrelated.exists())
         self.assertFalse(self.latent_file.exists())
         self.assertEqual(self.run_caller(), path)
         self.assertEqual(self.encoder.call_count, 1)
+
+    def test_named_audio_vae_gets_its_own_workflow_loader(self):
+        self.options["audio_vae_name"] = "audio.vae"
+        self.run_caller()
+        self.assertEqual(["vae", 0], self.peer.graph["save"]["inputs"]["vae"])
+        self.assertEqual(["audio_vae", 0], self.peer.graph["save"]["inputs"]["audio_vae"])
+
+    def test_release_graph_targets_video_and_only_named_audio_vae(self):
+        self.options["audio_vae_name"] = "audio.vae"
+        result = self.run_caller("release_after_result")
+        self.assertIn(self.request_id, result.as_posix())
+        self.assertEqual(["vae", 0], self.peer.graph["cleanup"]["inputs"]["vae"])
+        self.assertEqual(["audio_vae", 0], self.peer.graph["cleanup"]["inputs"]["audio_vae"])
+
+    def test_old_worker_capability_fails_before_submission(self):
+        class LegacyPeer(Peer):
+            def require_node(self, name):
+                if name in {"SharedVAEVideoWorker", "SharedVAETensorWorker"}:
+                    return {"input": {"optional": {"vae": ["VAE"]}}}
+                return super().require_node(name)
+
+        peer = LegacyPeer()
+        with self.assertRaisesRegex(RuntimeError, "audio_vae"):
+            video.execute_shared(
+                peer,
+                self.request_id,
+                self.options,
+                server_url="http://peer",
+                memory_policy="keep",
+            )
+        self.assertFalse(hasattr(peer, "graph"))
+
+    def test_video_worker_schema_declares_both_optional_targets(self):
+        optional = worker.SharedVAEVideoWorker.INPUT_TYPES()["optional"]
+        self.assertEqual(("VAE",), optional["vae"])
+        self.assertEqual(("VAE",), optional["audio_vae"])
 
     def test_encode_failure_removes_partial_output_and_preserves_input(self):
         def fail(samples, path, options):
@@ -187,6 +239,40 @@ class SharedVideoTests(unittest.TestCase):
                     self.assertRaises(ValueError),
                 ):
                     schema.video_options(**(self.options | {name: value}))
+
+
+class SharedVideoModelInjectionTests(unittest.TestCase):
+    def test_video_and_audio_models_are_reusable_by_name_in_any_order(self):
+        video_model, audio_model = object(), object()
+        options = {"vae_name": "video.vae", "audio_vae_name": "audio.vae"}
+        loaded = []
+
+        def encode_video(_samples, _path, settings, load_vae, *_callbacks):
+            loaded.extend(load_vae(name) for name in ("audio.vae", "video.vae", "video.vae"))
+            self.assertEqual(options, settings)
+
+        with (
+            patch.object(worker._native, "vae_encode_video", side_effect=encode_video),
+            patch.object(worker, "_load_vae", side_effect=AssertionError("injected models must bypass VAELoader")),
+        ):
+            worker.encode_video({}, Path("unused.mp4"), options, video_model, audio_model)
+
+        self.assertEqual([audio_model, video_model, video_model], loaded)
+        self.assertNotIn("vae", options)
+        self.assertNotIn("audio_vae", options)
+        with self.assertRaisesRegex(ValueError, "different objects"):
+            worker._vae_loader(
+                {"vae_name": "same.vae", "audio_vae_name": "same.vae"},
+                video_model,
+                audio_model,
+            )
+        same_model = worker._vae_loader(
+            {"vae_name": "same.vae", "audio_vae_name": "same.vae"},
+            video_model,
+            video_model,
+        )
+        self.assertIs(video_model, same_model("same.vae"))
+        self.assertIs(video_model, same_model("same.vae"))
 
 
 class DeliveryTests(unittest.TestCase):

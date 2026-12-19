@@ -164,9 +164,6 @@ fn vae_video_options(
     }
     Ok(result.unbind())
 }
-fn cleanup(graph: &mut Value, node: &str) {
-    graph["cleanup"] = json!({"class_type":"VRAMCleanup","inputs":{"anything":[node,0],"offload_model":true,"offload_cache":true,"reset_execution_cache":false}});
-}
 #[pyfunction]
 pub(super) fn vae_build_workflow(
     py: Python<'_>,
@@ -184,13 +181,36 @@ pub(super) fn vae_build_workflow(
         .clone();
     fields.extend(decode.value().as_object().unwrap().clone());
     let mut graph = json!({"vae":{"class_type":"VAELoader","inputs":{"vae_name":vae_name}},"decode":{"class_type":"RemoteVAEDecodeWorker","inputs":fields},"save":{"class_type":"SaveRemoteVAEOutput","inputs":{"value":["decode",0],"filename_prefix":format!("remote-conditioning/{request_id}/decoded")}}});
-    if memory_policy == "release_after_result" {
-        cleanup(&mut graph, "save");
-    }
+    let policy = crate::model_lifecycle::parse_policy(Some(&json!(memory_policy)), "Remote VAE")?;
+    crate::model_lifecycle::apply_workflow_policy(&mut graph, policy, "save");
     to_python(py, &graph)
 }
+
+fn validate_shared_worker_inputs(info: &Bound<'_, PyAny>, worker: &str) -> PyResult<()> {
+    let value = from_python(info)?;
+    let input_type = |name: &str| {
+        value
+            .pointer(&format!("/input/optional/{name}/0"))
+            .and_then(Value::as_str)
+    };
+    let valid = input_type("vae") == Some("VAE")
+        && (worker != "SharedVAEVideoWorker" || input_type("audio_vae") == Some("VAE"));
+    if valid {
+        Ok(())
+    } else {
+        Err(PyRuntimeError::new_err(format!(
+            "Peer {worker} does not support typed optional vae{} inputs",
+            if worker == "SharedVAEVideoWorker" {
+                " and audio_vae"
+            } else {
+                ""
+            }
+        )))
+    }
+}
+
 #[pyfunction]
-#[pyo3(signature=(api,vae_name,worker,memory_policy="keep"))]
+#[pyo3(signature=(api,vae_name,worker,memory_policy=crate::model_lifecycle::DEFAULT_PEER_MEMORY_POLICY))]
 pub(super) fn vae_preflight(
     api: &Bound<'_, PyAny>,
     vae_name: &Bound<'_, PyAny>,
@@ -200,10 +220,11 @@ pub(super) fn vae_preflight(
     if !model(vae_name) {
         return Err(PyValueError::new_err("Remote VAE requires a model name"));
     }
-    if !matches!(memory_policy, "keep" | "release_after_result") {
-        return Err(PyValueError::new_err("Unknown Remote VAE memory policy"));
+    let policy = crate::model_lifecycle::parse_policy(Some(&json!(memory_policy)), "Remote VAE")?;
+    let worker_info = api.call_method1("require_node", (worker,))?;
+    if matches!(worker, "SharedVAEVideoWorker" | "SharedVAETensorWorker") {
+        validate_shared_worker_inputs(&worker_info, worker)?;
     }
-    api.call_method1("require_node", (worker,))?;
     let info = from_python(&api.call_method1("require_node", ("VAELoader",))?)?;
     let name = vae_name.extract::<String>()?;
     if !info
@@ -215,9 +236,9 @@ pub(super) fn vae_preflight(
             "처리 서버에 선택한 VAE가 없습니다: {name}"
         )));
     }
-    if memory_policy == "release_after_result" {
-        let info = api.call_method1("require_node", ("VRAMCleanup",))?;
-        crate::protocol::validate_cleanup_capability(&info)?;
+    if policy == crate::model_lifecycle::PeerMemoryPolicy::ReleaseAfterResult {
+        let info = api.call_method1("require_node", ("RemoteModelRelease",))?;
+        crate::model_lifecycle::validate_release_capability(&info)?;
     }
     Ok(())
 }
@@ -396,11 +417,41 @@ pub(super) fn vae_shared_workflow(
         settings.remove("delivery");
     }
     settings.insert("request_id".into(), request_id.into());
-    let mut graph = json!({"save":{"class_type":if tensor{"SharedVAETensorWorker"}else{"SharedVAEVideoWorker"},"inputs":settings}});
-    if memory_policy == "release_after_result" {
-        cleanup(&mut graph, "save");
+    let vae_name = settings
+        .get("vae_name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| PyValueError::new_err("Remote VAE requires a model name"))?;
+    let audio_name = if tensor {
+        None
+    } else {
+        graph_settings_audio_name(&settings)?
+    };
+    let mut save = json!({"class_type":if tensor{"SharedVAETensorWorker"}else{"SharedVAEVideoWorker"},"inputs":settings});
+    save["inputs"]["vae"] = json!(["vae", 0]);
+    let mut graph =
+        json!({"vae":{"class_type":"VAELoader","inputs":{"vae_name":vae_name}},"save":save});
+    if let Some(audio_name) = audio_name {
+        graph["audio_vae"] = json!({"class_type":"VAELoader","inputs":{"vae_name":audio_name}});
+        graph["save"]["inputs"]["audio_vae"] = json!(["audio_vae", 0]);
     }
+    let policy = crate::model_lifecycle::parse_policy(Some(&json!(memory_policy)), "Remote VAE")?;
+    crate::model_lifecycle::apply_workflow_policy(&mut graph, policy, "save");
     to_python(py, &graph)
+}
+
+fn graph_settings_audio_name(
+    settings: &serde_json::Map<String, Value>,
+) -> PyResult<Option<String>> {
+    match settings.get("audio_vae_name") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(name)) if name.trim().is_empty() => Ok(None),
+        Some(Value::String(name)) => Ok(Some(name.clone())),
+        Some(_) => Err(PyValueError::new_err(
+            "Remote VAE audio_vae_name must be a string",
+        )),
+    }
 }
 pub(super) fn vae_extract_receipt(outputs: &Bound<'_, PyAny>, tensor: bool) -> PyResult<Py<PyAny>> {
     let value = from_python(outputs)?;

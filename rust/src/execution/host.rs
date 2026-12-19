@@ -1,5 +1,6 @@
 //! Comfy host scheduling; Python supplies only framework constructors and I/O callbacks.
 use super::actions::with_context;
+use crate::model_lifecycle::cache_budgets;
 use pyo3::{
     exceptions::{PyException, PyValueError},
     prelude::*,
@@ -145,17 +146,6 @@ fn cache_selection(classic: bool, lru: i64, none: bool) -> CacheSelection {
     } else {
         CacheSelection::RamPressure
     }
-}
-fn cache_budgets(total_ram: f64, override_ram: &[f64]) -> (f64, f64) {
-    let ram = override_ram
-        .first()
-        .copied()
-        .unwrap_or((total_ram * 0.10 / 1024.0).clamp(2.0, 10.0));
-    let inactive = override_ram
-        .get(1)
-        .copied()
-        .unwrap_or((total_ram / 1024.0).min(128.0));
-    (ram, inactive)
 }
 #[pyfunction]
 fn host_executor(
@@ -644,8 +634,8 @@ mod tests {
         assert_eq!(cache_selection(true, 10, true), CacheSelection::Classic);
         assert_eq!(cache_selection(false, 1, true), CacheSelection::Lru);
         assert_eq!(cache_selection(false, 0, true), CacheSelection::None);
-        assert_eq!(cache_budgets(1024.0, &[]), (2.0, 1.0));
-        assert_eq!(cache_budgets(1024.0 * 1000.0, &[]), (10.0, 128.0));
+        assert_eq!(cache_budgets(1024.0, &[]), (2.0, 2.0));
+        assert_eq!(cache_budgets(1024.0 * 1000.0, &[]), (10.0, 10.0));
         assert_eq!(cache_budgets(1024.0, &[3.0, 9.0]), (3.0, 9.0));
     }
 }

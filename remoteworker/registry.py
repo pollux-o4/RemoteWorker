@@ -1,8 +1,10 @@
 """ComfyUI node exports and explicit route registration."""
 
+from . import model_lifecycle
 from .conditioning import service as conditioning
 from .integration import artifact_io, discovery_routes, profile_routes, vae_selector
 from .minimax import image_to_video, reference
+from .moss import service as moss
 from .prompt import service as prompt
 from .qwen import service as qwen
 from .qwen import worker as qwen_worker
@@ -18,8 +20,10 @@ NODE_MODULES = (
     image_to_video,
     prompt,
     vae_selector,
+    model_lifecycle,
     qwen_worker,
     qwen,
+    moss,
     vae_service,
     vae_worker,
     shared_video,
@@ -47,6 +51,7 @@ NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS = collect_nodes(NODE_MODULES)
 
 
 def register_routes():
+    model_lifecycle.install()
     discovery_routes.register_routes()
     profile_routes.register_routes()
     vae_routes.register_routes()

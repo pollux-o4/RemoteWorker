@@ -6,10 +6,11 @@ from .. import _native
 
 
 class Previews:
-    def __init__(self, preview_class, classes, send, current_job, context):
+    def __init__(self, preview_class, classes, send, current_job, context, *, tails=None):
         self.preview_class, self.classes, self.send = preview_class, classes, send
         self.current_job, self.context = current_job, context
         self.render = preview_class.save_images
+        self.tails = tails
 
     def install(self):
         @wraps(self.render)
@@ -24,4 +25,6 @@ class Previews:
         self.preview_class.save_images = save
 
     def publish(self, job, dynprompt, decoder_id, result, extra, outputs, list_index=0):
+        if self.tails is not None:
+            self.tails.mark(job, dynprompt, decoder_id, result, outputs)
         return _native.pipeline_preview_publish(self, job, dynprompt, decoder_id, result, extra, outputs, list_index or 0)

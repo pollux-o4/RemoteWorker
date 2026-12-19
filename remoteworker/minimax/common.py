@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 from typing import Any
 
 from ..core.artifacts import RemoteArtifactSpec
@@ -14,6 +13,7 @@ from ..core.protocol import (
 from ..core.protocol import (
     DEFAULT_CACHE_POLICY,
     DEFAULT_PEER_MEMORY_POLICY,
+    H3_CACHE_RELEASE_POLICY,
     ClipSelection,
     _parse_env_positive_int,
     validate_cleanup_capability,
@@ -40,6 +40,7 @@ MINIMAX_CLIP_CHOICES = [MINIMAX_CLIP_BASENAME]
 MINIMAX_VIDEO_VAE_CHOICES = [MINIMAX_VIDEO_VAE_BASENAME]
 MINIMAX_AUDIO_VAE_CHOICES = [MINIMAX_AUDIO_VAE_BASENAME]
 VAE_NAME_OVERRIDE_SOCKET = "*"
+H3_PEER_MEMORY_POLICIES = [*PEER_MEMORY_POLICIES, H3_CACHE_RELEASE_POLICY]
 _DEFAULT_MINIMAX_CACHE_BYTES = 2 * 1024 * 1024 * 1024
 _MINIMAX_RESULT_CACHE = ByteResultCache(
     max_entries=4,
@@ -128,10 +129,8 @@ def validate_peer_inputs(api: Any, clip: ClipSelection, *vae_names: str) -> None
 
 def decode_remote_outputs(conditioning: bytes, latent: bytes) -> tuple[Any, dict[str, Any]]:
     """Restore the CPU-only artifacts while preserving MiniMax NestedTensor state."""
-    import torch
+    from .._native import tensor_loads, validate_latent_artifact_native
 
-    state = torch.load(io.BytesIO(latent), map_location="cpu", weights_only=False)
-    from .._native import validate_latent_artifact_native
-
+    state = tensor_loads(latent)
     validate_latent_artifact_native(state, "Remote MiniMax H3")
-    return torch.load(io.BytesIO(conditioning), map_location="cpu", weights_only=False), state
+    return tensor_loads(conditioning), state

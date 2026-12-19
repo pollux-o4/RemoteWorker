@@ -12,7 +12,9 @@ from collections.abc import Callable
 from typing import Any
 
 from .. import _native
+from ..prompt.openai_compat import list_models
 from ..prompt.profiles import PromptEnhancerProfileStore, validate_profile_payload
+from ..prompt.servers import resolve_server
 from ..prompt.transport import PromptComfyApi
 
 PROFILES_ROUTE_PATH = "/remote-prompt-enhancer/profiles"
@@ -78,6 +80,17 @@ def create_profiles_handler(
     return profiles
 
 
+def _split_api_key(payload: Any) -> tuple[Any, str]:
+    """Separate the optional peer credential; Rust validates the rest of the proxy contract."""
+    if not isinstance(payload, dict) or "api_key" not in payload:
+        return payload, ""
+    rest = dict(payload)
+    key = rest.pop("api_key")
+    if not isinstance(key, str):
+        raise ValueError("api_key must be a string")
+    return rest, key
+
+
 def _validate_proxy_payload(payload: Any) -> tuple[str, int]:
     return _native.proxy_config(payload, profile=True)
 
@@ -85,6 +98,7 @@ def _validate_proxy_payload(payload: Any) -> tuple[str, int]:
 def create_profile_options_proxy_handler(
     api_factory: Callable[[str, int], Any] = PromptComfyApi,
     json_response: Callable[..., Any] | None = None,
+    models_lister: Callable[[str, str, float], Any] = list_models,
 ) -> Callable[[Any], Any]:
     """Expose peer profile descriptions to the caller-hosted frontend without CORS."""
 
@@ -97,10 +111,20 @@ def create_profile_options_proxy_handler(
 
     async def options(request: Any) -> Any:
         try:
-            server_url, timeout_seconds = _validate_proxy_payload(await request.json())
-            profiles = await asyncio.to_thread(api_factory(server_url, timeout_seconds).list_prompt_enhancer_profiles)
-            normalized = [validate_profile_payload(profile).as_public_dict() for profile in profiles]
-            return respond({"profiles": normalized})
+            payload, api_key = _split_api_key(await request.json())
+            server_url, timeout_seconds = _validate_proxy_payload(payload)
+            # 판별은 짧게: 응답 없는 주소에서 "조회 중"이 오래 머물지 않게.
+            server = await asyncio.to_thread(
+                resolve_server,
+                server_url,
+                api_key,
+                timeout_seconds,
+                probe_timeout=min(timeout_seconds, 8),
+                lister=models_lister,
+                api_factory=api_factory,
+            )
+            profiles = await asyncio.to_thread(server.list_options)
+            return respond({"kind": server.kind, "profiles": profiles})
         except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
             return respond(_error("upstream_failure", str(exc)), status=502)
 
@@ -122,7 +146,7 @@ def create_profile_manage_proxy_handler(
 
     async def manage(request: Any) -> Any:
         try:
-            payload = await request.json()
+            payload, api_key = _split_api_key(await request.json())
             server_url, timeout_seconds = _validate_proxy_payload(
                 {
                     "server_url": payload.get("server_url") if isinstance(payload, dict) else None,
@@ -130,7 +154,7 @@ def create_profile_manage_proxy_handler(
                 }
             )
             action = _native.profile_action(payload, proxy=True)
-            api = api_factory(server_url, timeout_seconds)
+            api = api_factory(server_url, timeout_seconds, api_key)
             if action == "upsert":
                 profile = validate_profile_payload(payload["profile"])
                 stored = await asyncio.to_thread(api.upsert_prompt_enhancer_profile, profile.as_public_dict())

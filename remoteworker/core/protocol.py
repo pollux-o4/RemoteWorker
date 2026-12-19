@@ -6,6 +6,15 @@ import os
 from typing import NamedTuple
 
 from .._native import (
+    DEFAULT_PEER_MEMORY_POLICY as DEFAULT_PEER_MEMORY_POLICY,
+)
+from .._native import (
+    H3_CACHE_RELEASE_POLICY as H3_CACHE_RELEASE_POLICY,
+)
+from .._native import (
+    PEER_MEMORY_POLICIES as PEER_MEMORY_POLICIES,
+)
+from .._native import (
     build_release_cleanup_node as build_release_cleanup_node,
 )
 from .._native import (
@@ -33,8 +42,6 @@ from .._native import (
     validate_server_url as _validate_server_url,
 )
 
-DEFAULT_PEER_MEMORY_POLICY = "release_after_result"
-PEER_MEMORY_POLICIES = (DEFAULT_PEER_MEMORY_POLICY, "keep")
 DEFAULT_CACHE_POLICY = "reuse_same_inputs"
 CACHE_POLICIES = (DEFAULT_CACHE_POLICY, "always_refresh")
 
