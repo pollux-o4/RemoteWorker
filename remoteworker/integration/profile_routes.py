@@ -176,9 +176,9 @@ def register_routes(prompt_server: Any | None = None) -> bool:
         except ImportError:
             return False
         prompt_server = PromptServer
-    prompt_server.instance.routes.get(PROFILES_ROUTE_PATH)(create_profiles_handler())
     if getattr(prompt_server, "instance", None) is None:
         return False
+    prompt_server.instance.routes.get(PROFILES_ROUTE_PATH)(create_profiles_handler())
     prompt_server.instance.routes.post(PROFILES_ROUTE_PATH)(create_profiles_handler())
     prompt_server.instance.routes.post(PROFILE_OPTIONS_PROXY_ROUTE_PATH)(create_profile_options_proxy_handler())
     prompt_server.instance.routes.post(PROFILE_MANAGE_PROXY_ROUTE_PATH)(create_profile_manage_proxy_handler())
